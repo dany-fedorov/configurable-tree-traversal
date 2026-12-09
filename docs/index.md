@@ -4,7 +4,7 @@
 
 CTT has three source families: tree sources (objects and abstract trees), DAG sources (work with dependencies), and walking sources (cyclic information graphs). Start with the [README quickstart](../README.md#quickstart-find-the-next-agent-tasks) to find ready tasks, continue with the [agent workflow guide](agent-workflows.md) to connect readiness to your executor and storage, and use the [reference](reference.md) for exact contracts. Pick a task below; each row ends when you have what the right column names.
 
-[Public symbol lookup](api-index.md) maps exported names to signatures, supported imports, owning contracts and examples. These guides describe the **0.13.0 public API**, which breaks compatibility with 0.12; see the [README install instructions](../README.md#install).
+[Public symbol lookup](api-index.md) maps exported names to signatures, supported imports, owning contracts and examples. These guides describe the **0.14.0 public API**. See the [installation instructions](../README.md#install).
 
 ## Read by task
 
@@ -21,6 +21,7 @@ CTT has three source families: tree sources (objects and abstract trees), DAG so
 | Explore cyclic context, references or provenance | [Walking workflow](agent-workflows.md#explore-context-and-references) → [walking contracts](reference.md#general-graph-walking)                                                               | A lazy source, independent observations, and explicit completeness outcome              |
 | Walk an object or abstract tree                  | [Objects](reference.md#traverse-an-object) → [abstract trees](reference.md#abstract-trees) → [orders](reference.md#traversal-orders)                                                          | The correct adapter, traversal family, and order                                        |
 | Use async callbacks                              | [Execution models](agent-workflows.md#choose-an-execution-model) → [async traversal](reference.md#async-traversal) → [pause/resume](reference.md#pause-and-resume)                            | A callback concurrency limit and clear iterator ownership                               |
+| Migrate from released 0.13                      | [DAG coordination migration](migration-dag-coordination.md) → [current reference](reference.md) | New DAG outcomes, diagnostics and coordination APIs |
 | Migrate from released 0.12                       | [Explicit API migration](migration-explicit-api.md) → [current reference](reference.md)                                                                                                       | The final canonical surface, without applying intermediate rename stages                |
 | Look up an exported name                         | [Public symbols](api-index.md) → owning reference contract                                                                                                                                    | Exact declaration and a current example                                                 |
 | Inspect vertices or paths                        | [Views, handles, identity and paths](reference.md#views-handles-identity-and-paths)                                                                                                           | Safe live queries and strict absence behavior                                           |
@@ -68,7 +69,7 @@ The npm package includes these guides and the reference. Examples, contributor i
 
 ### Upgrading from 0.11.0
 
-For 0.13, start with the [explicit API migration](migration-explicit-api.md). The [0.11-to-0.12 checklist](migration-api-distinctions.md) and its linked guides preserve historical release context; their names and snippets do not define the 0.13 API.
+Start with the [0.13-to-0.14 migration](migration-dag-coordination.md) for the current release. For older checkouts, see the [0.12-to-0.13 migration](migration-explicit-api.md) and the [0.11-to-0.12 checklist](migration-api-distinctions.md).
 
 - [Changelog](../CHANGELOG.md): changes and release history.
 - [Testing](testing.md): commands, coverage requirements, package/runtime checks.

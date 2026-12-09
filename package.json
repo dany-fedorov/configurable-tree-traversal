@@ -1,6 +1,6 @@
 {
   "name": "configurable-tree-traversal",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Give it a task graph and the results you have accepted; get the ready set and an explanation for every task still waiting. In-memory tree, DAG and graph traversal for TypeScript agent coordinators.",
   "main": "./dist/index.js",
   "scripts": {
@@ -91,6 +91,7 @@
     "docs/migration-client-api.md",
     "docs/migration-api-distinctions.md",
     "docs/migration-explicit-api.md",
+    "docs/migration-dag-coordination.md",
     "docs/api-index.md"
   ],
   "sideEffects": false,

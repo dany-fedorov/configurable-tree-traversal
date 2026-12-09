@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-09
+
+DAG coordination release. Review exhaustive outcome handlers and diagnostic construction when upgrading from 0.13. [Migration guide](docs/migration-dag-coordination.md)
+
+- Accept abandoned work in sync and async DAG sessions, seed accepted abandonment on reconstruction, and report when a drained frontier is blocked by abandoned work. Lazy discovery preserves work-ready visitors’ control over child hints and retains outstanding tickets that can expose a provisional missing prerequisite.
+- Add opt-in structural prerequisite inheritance with declaring-vertex provenance, distinct original and effective milestone queries, and ordered W/C cycle witnesses.
+- Batch milestone explanations over the retained effective index. Query longest weighted work chains on validated topology and look up a path with `getChainFromOrNull`.
+- Preserve the root prerequisite policy when revising a prepared topology. Add the work-breakdown coordinator example and reproducible query benchmarks.
+
 ## 0.13.0 — 2026-11-04
 
 Breaking explicit-API naming migration with no compatibility aliases. Upgrade from 0.12 with the [migration guide](docs/migration-explicit-api.md).
