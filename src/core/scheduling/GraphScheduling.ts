@@ -1,8 +1,18 @@
 import { assertNoTreeMetadata } from '@core/drivers/normalizeSourceResult';
 import { engineDagValidationErrors } from '@core/errors/engineDagValidationErrors';
-import { DagTraversalStallError } from '@core/errors/DagTraversalStallError';
+import {
+  copyDagMilestoneConstraint,
+  DagTraversalStallError,
+} from '@core/errors/DagTraversalStallError';
 import type { DagTraversalStallDiagnostics } from '@core/errors/DagTraversalStallError';
-import { dependencyMilestones } from './dependencyMilestones';
+import {
+  buildDependencyMilestoneConstraints,
+  dependencyMilestones,
+} from './dependencyMilestones';
+import {
+  compileStructuralPrerequisites,
+  declaredMilestoneTopology,
+} from './structuralPrerequisites';
 import { MutableValueReference } from '@core/CTTRef';
 import type { MutableTreeChildDiscoveryContext } from '@core/ResolvedTree';
 import type { MakeVertexResult } from '@core/TraversableTree';
@@ -56,9 +66,14 @@ export class GraphScheduling<
     [];
   private eligibleHead = 0;
   private openDiscoveryCount = 0;
+  private inheritanceFinalized = false;
   private validatedTopologyVersion: number | null = null;
 
   private readonly unusedCompletedWork: Set<VertexId>;
+  private readonly unusedAbandonedWork: Set<VertexId>;
+  private readonly abandonedWork = new Set<
+    InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>
+  >();
   private readonly catalogIds = new Map<VertexId, number>();
   private readonly discoveryExpansion: InternalVertexRef<
     InputVertexTypes | RewrittenVertexTypes
@@ -74,12 +89,21 @@ export class GraphScheduling<
     >,
     acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId>,
     private eager = false,
-    private readonly rootWorkToWorkPrerequisitePolicy: 'honor' | 'ignore' = 'honor',
+    private readonly rootWorkToWorkPrerequisitePolicy:
+      | 'honor'
+      | 'ignore' = 'honor',
     private readonly undeclaredWorkToWorkPrerequisitePolicy:
       | 'none'
       | 'waitForDiscoveringParentWork' = 'none',
+    acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId>,
+    private readonly structuralPrerequisiteInheritance?: 'unionWithStructuralAncestors',
   ) {
     this.unusedCompletedWork = new Set(acceptedCompletedWorkVertexIds);
+    this.unusedAbandonedWork = new Set(acceptedAbandonedWorkVertexIds);
+    for (const id of this.unusedAbandonedWork) {
+      if (this.unusedCompletedWork.has(id))
+        throw new TypeError('Completed and abandoned DAG work seeds overlap');
+    }
   }
 
   enableEagerDiscovery(): void {
@@ -88,6 +112,155 @@ export class GraphScheduling<
 
   getUnusedCompletedWorkIds(): VertexId[] {
     return Array.from(this.unusedCompletedWork);
+  }
+
+  getUnusedAbandonedWorkIds(): VertexId[] {
+    return Array.from(this.unusedAbandonedWork);
+  }
+
+  private validateAbandonedWorkSeeds(): void {
+    if (this.unusedAbandonedWork.size > 0)
+      throw new TypeError(
+        'acceptedAbandonedWorkVertexIds contains undiscovered vertex IDs',
+      );
+  }
+
+  abandonWork(
+    ref: InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>,
+  ): void {
+    this.abandonedWork.add(ref);
+  }
+
+  isWorkAbandoned(
+    ref: InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>,
+  ): boolean {
+    return this.abandonedWork.has(ref);
+  }
+
+  hasAbandonedWork(): boolean {
+    return this.abandonedWork.size > 0;
+  }
+
+  /** Trace unsatisfied W/C dependents; original edges remain available for validation. */
+  inspectAbandonmentImpact() {
+    if (!this.hasAbandonedWork()) return null;
+    type Work = VertexWork<InputVertexTypes | RewrittenVertexTypes>;
+    const blockedWork = new Set<Work>();
+    const blockedCompletion = new Set<Work>();
+    const queue: {
+      work: Work;
+      milestone: 'workCompletion' | 'subgraphCompletion';
+    }[] = [];
+    const add = (
+      ref: Work['ref'],
+      milestone: 'workCompletion' | 'subgraphCompletion',
+    ) => {
+      const work = this.getWork(ref);
+      const isWork = milestone === 'workCompletion';
+      const visited = isWork ? blockedWork : blockedCompletion;
+      const committed = isWork
+        ? work.initialCommitted
+        : work.completionCommitted;
+      if (committed || visited.has(work)) return;
+      visited.add(work);
+      queue.push({ work, milestone });
+    };
+    for (const ref of this.abandonedWork) add(ref, 'workCompletion');
+    for (let index = 0; index < queue.length; index += 1) {
+      const { work, milestone } = queue[index]!;
+      const id = this.container.liveResolvedGraphView.requireVertexId(work.ref);
+      const isWork = milestone === 'workCompletion';
+      if (isWork) {
+        if (work.expansion === 'unprepared')
+          return { kind: 'expand' as const, ref: work.ref };
+        add(work.ref, 'subgraphCompletion');
+      } else {
+        for (const parent of this.container.liveResolvedGraphView.getParentsOf(
+          work.ref,
+        )!) {
+          add(parent, 'subgraphCompletion');
+        }
+      }
+      const dependents = isWork
+        ? this.reverseDependencies
+        : this.reverseCompleteDependencies;
+      for (const dependent of dependents.get(id) ?? []) {
+        const waiter = this.getWork(dependent);
+        if ((isWork ? waiter.unmet : waiter.unmetComplete).has(id))
+          add(dependent, 'workCompletion');
+      }
+    }
+    return {
+      kind: 'drained' as const,
+      allResidualBlocked: Array.from(this.work.values()).every(
+        (work) =>
+          (work.initialCommitted || blockedWork.has(work)) &&
+          (work.completionCommitted || blockedCompletion.has(work)),
+      ),
+    };
+  }
+
+  /** Could successful settlement make a still-unexpanded parent runnable? */
+  couldDeferredWorkExposeDiscovery(
+    deferredRefs: readonly InternalVertexRef<
+      InputVertexTypes | RewrittenVertexTypes
+    >[],
+  ): boolean {
+    type Ref = InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>;
+    type Milestone = 'workCompletion' | 'subgraphCompletion';
+    const queue: { ref: Ref; milestone: Milestone }[] = deferredRefs.map(
+      (ref) => ({ ref, milestone: 'workCompletion' }),
+    );
+    const remainingWorkWaits = new Map<Ref, number>();
+    const remainingCompletionWaits = new Map<Ref, number>();
+    for (const work of this.work.values()) {
+      if (!work.initialCommitted && !this.isWorkAbandoned(work.ref)) {
+        remainingWorkWaits.set(
+          work.ref,
+          work.unmet.size + work.unmetComplete.size,
+        );
+      }
+      if (!work.completionCommitted && work.expansion === 'closed') {
+        remainingCompletionWaits.set(
+          work.ref,
+          work.remainingChildren + Number(!work.initialCommitted),
+        );
+      }
+    }
+
+    const account = (ref: Ref, milestone: Milestone) => {
+      const remaining =
+        milestone === 'workCompletion'
+          ? remainingWorkWaits
+          : remainingCompletionWaits;
+      const count = remaining.get(ref);
+      if (count === undefined) return;
+      remaining.set(ref, count - 1);
+      if (count === 1) queue.push({ ref, milestone });
+    };
+
+    for (let index = 0; index < queue.length; index += 1) {
+      const { ref, milestone } = queue[index]!;
+      const vertex = this.getVertex(ref);
+      if (milestone === 'workCompletion') {
+        if (this.getWork(ref).expansion !== 'closed') return true;
+        account(ref, 'subgraphCompletion');
+        for (const dependent of this.reverseDependencies.get(vertex.vertexId) ??
+          []) {
+          account(dependent, 'workCompletion');
+        }
+      } else {
+        for (const { parentRef } of vertex.incoming) {
+          account(parentRef, 'subgraphCompletion');
+        }
+        for (const dependent of this.reverseCompleteDependencies.get(
+          vertex.vertexId,
+        ) ?? []) {
+          account(dependent, 'workCompletion');
+        }
+      }
+    }
+    return false;
   }
 
   takeSeededExpansion(): InternalVertexRef<
@@ -128,6 +301,13 @@ export class GraphScheduling<
     return this.openDiscoveryCount === 0;
   }
 
+  hasPendingInheritance(): boolean {
+    return (
+      this.structuralPrerequisiteInheritance !== undefined &&
+      !this.inheritanceFinalized
+    );
+  }
+
   usesCompletionDependencies(): boolean {
     return this.completionValidation;
   }
@@ -135,16 +315,29 @@ export class GraphScheduling<
   private declaredPrerequisites(
     ref: InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>,
   ): VertexId[] {
+    const id = this.container.liveResolvedGraphView.requireVertexId(ref);
+    const effective = this.container.effectivePrerequisites?.get(id);
     return Array.from(
-      new Set([
-        ...this.container.store.getDeclaredDependencies(ref),
-        ...this.container.store.getDeclaredCompleteDependencies(ref),
-      ]),
+      new Set(
+        effective === undefined
+          ? [
+              ...this.container.store.getDeclaredDependencies(ref),
+              ...this.container.store.getDeclaredCompleteDependencies(ref),
+            ]
+          : [...effective.work.keys(), ...effective.complete.keys()],
+      ),
     );
   }
 
   /** Validate original declarations, even when a successful seed satisfied them. */
   validateDiscoveredGraph(): void {
+    const installInheritance = this.hasPendingInheritance();
+    if (installInheritance) {
+      this.container.effectivePrerequisites = compileStructuralPrerequisites(
+        declaredMilestoneTopology(this.container, false),
+      );
+      this.installInheritedDependencies();
+    }
     const blockedVertexPrerequisiteReports = Array.from(
       this.work.keys(),
       (ref) => ({
@@ -169,7 +362,42 @@ export class GraphScheduling<
         'acceptedCompletedWorkVertexIds contains undiscovered vertex IDs',
       );
     }
+    this.validateAbandonedWorkSeeds();
+    if (installInheritance) {
+      this.inheritanceFinalized = true;
+      for (const work of this.work.values()) {
+        this.enqueueReady(work);
+        this.enqueueCompletion(work);
+      }
+    }
     this.validatedTopologyVersion = this.container.store.getTopologyVersion();
+  }
+
+  private installInheritedDependencies(): void {
+    const graph = this.container.liveResolvedGraphView;
+    const inherited = this.container.effectivePrerequisites!;
+    this.reverseDependencies.clear();
+    this.reverseCompleteDependencies.clear();
+    for (const work of this.work.values()) {
+      if (work.ref === this.container.syntheticRootRef) continue;
+      const dependencies = inherited.get(graph.requireVertexId(work.ref))!;
+      work.unmet = this.registerDependencies(
+        work.ref,
+        [...dependencies.work.keys()],
+        this.reverseDependencies,
+        false,
+      );
+      work.unmetComplete = this.registerDependencies(
+        work.ref,
+        [...dependencies.complete.keys()],
+        this.reverseCompleteDependencies,
+        true,
+      );
+      if (work.initialAdmitted) {
+        work.unmet.clear();
+        work.unmetComplete.clear();
+      }
+    }
   }
 
   /** Reuse only successful validation; a summary never publishes evidence. */
@@ -420,6 +648,15 @@ export class GraphScheduling<
       this.container.store.markDeleted(accepted.id);
       this.deleteDependentsOf(accepted.id);
       return null;
+    }
+    if (
+      this.structuralPrerequisiteInheritance !== undefined &&
+      this.rootWorkToWorkPrerequisitePolicy === 'ignore' &&
+      !this.container.syntheticRoot
+    ) {
+      this.container.ignoredRootWorkPrerequisites = Array.from(
+        new Set(result.workWaitsForWorkOf),
+      );
     }
     this.container.acceptRoot(
       accepted.ref,
@@ -916,6 +1153,7 @@ export class GraphScheduling<
         this.openDiscoveryCount -= 1;
       }
       this.work.delete(removal);
+      this.abandonedWork.delete(removal);
     }
     for (const dependents of [
       ...this.reverseDependencies.values(),
@@ -993,41 +1231,20 @@ export class GraphScheduling<
           unknown.add(dependency);
       }
     }
-    const { edges, cycles } = dependencyMilestones(
-      Array.from(
-        this.container.liveResolvedGraphView.getVertexRefs(),
-        (ref) => ({
-          id: this.container.liveResolvedGraphView.requireVertexId(ref),
-          work: this.container.store.getDeclaredDependencies(ref),
-          complete: this.container.store.getDeclaredCompleteDependencies(ref),
-          children: this.container.liveResolvedGraphView
-            .getChildrenOf(ref)!
-            .map((child) =>
-              this.container.liveResolvedGraphView.requireVertexId(child),
-            ),
-        }),
-      ),
+    const { edges, cycles, witnesses } = dependencyMilestones(
+      declaredMilestoneTopology(this.container, false),
     );
-    const syntheticId = this.container.syntheticRootId;
-    // Analyze the full internal topology, then hide only synthetic bookkeeping.
-    const originalMilestoneConstraints = edges
-      .filter(
-        ({ waitingMilestone, prerequisiteMilestone }) =>
-          syntheticId === null ||
-          (!sameVertexId(waitingMilestone.vertexId, syntheticId) &&
-            !sameVertexId(prerequisiteMilestone.vertexId, syntheticId)),
-      )
-      .map(({ waitingMilestone, prerequisiteMilestone, reason }) => ({
-        waitingMilestone: { ...waitingMilestone },
-        prerequisiteMilestone: { ...prerequisiteMilestone },
-        reason,
-      }));
+    const originalMilestoneConstraints = buildDependencyMilestoneConstraints(
+      declaredMilestoneTopology(this.container, true),
+    ).map(copyDagMilestoneConstraint);
     const cycleMembers = new Set(cycles.flat());
     return {
       blockedVertexPrerequisiteReports,
       unresolvedPrerequisiteVertexIds: Array.from(unknown),
       milestoneCycleVertexIdComponents: cycles,
+      milestoneCycleWitnesses: witnesses,
       originalMilestoneConstraints,
+      effectiveMilestoneConstraints: edges.map(copyDagMilestoneConstraint),
       nonCyclePrerequisiteBlockedVertexIds: blockedVertexPrerequisiteReports
         .filter(({ vertexId }) => !cycleMembers.has(vertexId))
         .map(({ vertexId }) => vertexId),
@@ -1050,6 +1267,10 @@ export class GraphScheduling<
   }
 
   private acceptOmission(id: VertexId): void {
+    if (this.unusedAbandonedWork.has(id))
+      throw new TypeError(
+        'acceptedAbandonedWorkVertexIds contains an omitted vertex ID',
+      );
     this.container.store.markOmitted(id);
     this.unusedCompletedWork.delete(id);
     this.satisfy(id);
@@ -1236,6 +1457,14 @@ export class GraphScheduling<
       vertexWork.initialAdmitted = true;
       this.markPreVisited(ref);
       this.seededExpansion.push(ref);
+    } else if (
+      this.unusedAbandonedWork.delete(
+        this.container.liveResolvedGraphView.requireVertexId(ref),
+      )
+    ) {
+      vertexWork.initialAdmitted = true;
+      this.abandonWork(ref);
+      this.seededExpansion.push(ref);
     } else {
       this.enqueueReady(vertexWork);
     }
@@ -1261,6 +1490,7 @@ export class GraphScheduling<
     vertexWork: VertexWork<InputVertexTypes | RewrittenVertexTypes>,
   ): void {
     if (
+      this.hasPendingInheritance() ||
       vertexWork.unmet.size !== 0 ||
       vertexWork.unmetComplete.size !== 0 ||
       vertexWork.initialAdmitted
@@ -1330,6 +1560,7 @@ export class GraphScheduling<
     vertexWork: VertexWork<InputVertexTypes | RewrittenVertexTypes>,
   ): void {
     if (
+      this.hasPendingInheritance() ||
       !vertexWork.initialCommitted ||
       vertexWork.expansion !== 'closed' ||
       vertexWork.remainingChildren !== 0 ||

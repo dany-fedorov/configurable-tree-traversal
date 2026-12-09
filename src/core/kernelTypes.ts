@@ -65,9 +65,11 @@ export type KernelOptions<
   workCompletionPolicy?:
     | 'afterWorkReadyVisitorChain'
     | 'requireExternalWorkSettlement';
+  structuralPrerequisiteInheritance?: 'unionWithStructuralAncestors';
   rootWorkToWorkPrerequisitePolicy?: 'honor' | 'ignore';
   undeclaredWorkToWorkPrerequisitePolicy?: 'none' | 'waitForDiscoveringParentWork';
   acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId>;
+  acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId>;
   dagSeed?: {
     dependencyEligiblePhaseVisits: readonly EligibleVisit<
       InputVertexTypes | RewrittenVertexTypes

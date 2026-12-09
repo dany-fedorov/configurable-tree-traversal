@@ -3,6 +3,7 @@ export { DagTraversalStallError } from '../../core/errors/DagTraversalStallError
 export type {
   DagMilestone,
   DagMilestoneConstraint,
+  DagMilestoneCycleWitness,
   DagTraversalStallDiagnostics,
 } from '../../core/errors/DagTraversalStallError';
 export { AsyncDagTraversalBuilder } from './AsyncDagTraversal';
@@ -51,6 +52,7 @@ export type {
   DagMilestoneExplanation,
   DagMilestoneQueryOptions,
   DagMilestoneQueryResult,
+  DagEffectiveMilestoneQueryResult,
   DagMilestoneSnapshot,
   DagMilestoneStatus,
 } from './lib/DagInspection';
@@ -83,6 +85,8 @@ export type {
   DagCommittedMilestoneEvent,
 } from './lib/DagTraversalVisitor';
 export type {
+  DagWeightedWorkChainQuery,
+  DagWeightedWorkChainResult,
   ValidatedDagTopologyLiveVertexSummary,
   ValidatedDagTopologyRunnerOptions,
   ValidatedDagTopologyAsyncRunnerOptions,
@@ -99,6 +103,7 @@ export type {
   DagTopologyDiscoveryInput,
   AsyncDagTopologyDiscoveryInput,
 } from './prepareDag';
+export type { DagDefinitionPreparationOptions } from './prepareDagDefinition';
 export { validateAndPrepareDagDefinition } from './prepareDagDefinition';
 export { applyDagDefinitionRevisionBatch } from './reviseDag';
 export { traverseDag } from './traverseDag';

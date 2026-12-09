@@ -6,6 +6,9 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const { buildFixture, kahnFrontier } = require('./benchmark-dag.cjs');
+const {
+  runWorkBreakdownQuerySample,
+} = require('./benchmark-work-breakdown.cjs');
 
 const SHAPES = ['chain', 'independent', 'diamond', 'sparse', 'bounded-dense'];
 
@@ -436,7 +439,8 @@ function artifactMetadata(entryPath) {
 }
 
 async function main(args) {
-  const options = parseArguments(args);
+  const queryMode = args[0] === '--work-breakdown-queries';
+  const options = parseArguments(queryMode ? args.slice(1) : args);
   const entryPath = require.resolve(options.libraryPath);
   const library = require(entryPath);
   const result = {
@@ -504,6 +508,41 @@ async function main(args) {
     },
     cases: [],
   };
+  if (queryMode) {
+    const cases = [
+      { groups: 30, leavesPerGroup: 10, joins: true },
+      { groups: 48, leavesPerGroup: 16, joins: true },
+    ].map((shape) => {
+      runWorkBreakdownQuerySample(library, shape);
+      const samples = Array.from({ length: options.samples }, () =>
+        runWorkBreakdownQuerySample(library, shape),
+      );
+      return { shape, samples, statisticsMs: statistics(samples) };
+    });
+    const { artifact, command, environment, measuredAt } = result;
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          schemaVersion: 1,
+          artifact,
+          command,
+          environment,
+          measuredAt,
+          warmupsPerCase: 1,
+          timingNotes: {
+            explanations:
+              'Individual calls run before the batch on the same capture. The batch can reuse cached endpoint facts and includes creation of its unmet-edge index.',
+            ranking:
+              'Transitive dependent-query baseline and weighted topology query are timed separately. Correctness comparisons are outside timed regions.',
+          },
+          cases,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    return;
+  }
   for (const shape of SHAPES) {
     const start = performance.now();
     const fixture = buildFixture(shape, options.vertices);
@@ -556,6 +595,7 @@ module.exports = {
   createLifecycleInspection,
   runLifecycleSample,
   parseArguments,
+  runWorkBreakdownQuerySample,
 };
 if (require.main === module)
   main(process.argv.slice(2)).catch((error) => {

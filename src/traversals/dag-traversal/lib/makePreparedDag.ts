@@ -1,3 +1,6 @@
+import type { MilestoneDeclaration } from '@core/scheduling/dependencyMilestones';
+import { buildDependencyMilestoneConstraints } from '@core/scheduling/dependencyMilestones';
+import { declaredMilestoneTopology } from '@core/scheduling/structuralPrerequisites';
 import type { VertexDataAndChildHintTypes } from '@core/TreeTypeParameters';
 import type { ResolvedGraphsContainer } from '@core/graph/ResolvedGraphsContainer';
 import type { DagDefinition } from './DagDefinition';
@@ -8,7 +11,9 @@ import {
   bindDagExternalWorkSession,
   bindAsyncDagExternalWorkSession,
 } from '../coordinateDag';
+import { queryWeightedWorkChains } from './weightedWorkChains';
 import type {
+  DagWeightedWorkChainQuery,
   ValidatedReusableDagTopology,
   ValidatedDagTopologyRunnerOptions,
   ValidatedDagTopologyAsyncRunnerOptions,
@@ -39,6 +44,7 @@ export function makePreparedDag<
   >,
   candidates: ReadonlySet<VertexId>,
   rootWorkToWorkPrerequisitePolicy: 'honor' | 'ignore',
+  structuralPrerequisiteInheritance: 'unionWithStructuralAncestors' | undefined,
   authoredDefinition?: DagDefinition<SourceVertexTypes['VertexData'], VertexId>,
 ): ValidatedReusableDagTopology<SourceVertexTypes['VertexData'], VertexId> {
   type Data = SourceVertexTypes['VertexData'];
@@ -63,9 +69,23 @@ export function makePreparedDag<
       }),
     ),
   );
+  // Read effective waits from the validated store in authored declaration order.
+  const effectiveById = new Map(
+    declaredMilestoneTopology(container, false).map((declaration) => [
+      declaration.id,
+      declaration,
+    ]),
+  );
+  // Ranking needs the effective waits, without copying their declaring origins
+  // on each query.
+  const weightedChainDeclarations = liveVertexSummaries.map(({ vertexId }) => {
+    const { work, complete, children } = effectiveById.get(vertexId)!;
+    return { id: vertexId, work, complete, children };
+  }) as MilestoneDeclaration<VertexId>[];
   const runnerFields = [
     'visitors',
     'acceptedCompletedWorkVertexIds',
+    'acceptedAbandonedWorkVertexIds',
     'workCompletionPolicy',
     'retainDiscoveredGraphBeforeVisitorCommands',
   ];
@@ -77,6 +97,9 @@ export function makePreparedDag<
       ...options,
       ...definitionSource(definition),
       rootWorkToWorkPrerequisitePolicy,
+      ...(structuralPrerequisiteInheritance === undefined
+        ? {}
+        : { structuralPrerequisiteInheritance }),
       undeclaredWorkToWorkPrerequisitePolicy: 'none',
     })
       .createIndependentRunnerFromCurrentOptions()
@@ -93,6 +116,9 @@ export function makePreparedDag<
       ...options,
       ...definitionSource(definition),
       rootWorkToWorkPrerequisitePolicy,
+      ...(structuralPrerequisiteInheritance === undefined
+        ? {}
+        : { structuralPrerequisiteInheritance }),
       undeclaredWorkToWorkPrerequisitePolicy: 'none',
     })
       .createIndependentRunnerFromCurrentOptions()
@@ -101,10 +127,22 @@ export function makePreparedDag<
   return Object.freeze({
     liveVertexSummaries,
     definition,
+    rootWorkToWorkPrerequisitePolicy,
+    structuralPrerequisiteInheritance,
+    queryLongestWeightedWorkChains: (
+      options: DagWeightedWorkChainQuery<VertexId>,
+    ) =>
+      queryWeightedWorkChains(
+        buildDependencyMilestoneConstraints(weightedChainDeclarations),
+        options,
+      ),
     createIndependentRunnerFromValidatedTopology,
     createIndependentAsyncRunnerFromValidatedTopology,
     createExternalWorkSession: (options = {}) => {
-      assertPreparedOptions(options, ['acceptedCompletedWorkVertexIds']);
+      assertPreparedOptions(options, [
+        'acceptedCompletedWorkVertexIds',
+        'acceptedAbandonedWorkVertexIds',
+      ]);
       return bindDagExternalWorkSession(
         createIndependentRunnerFromValidatedTopology({
           ...options,
@@ -115,6 +153,7 @@ export function makePreparedDag<
     createAsyncExternalWorkSession: async (options = {}) => {
       assertPreparedOptions(options, [
         'acceptedCompletedWorkVertexIds',
+        'acceptedAbandonedWorkVertexIds',
         'maxConcurrentCallbackInvocations',
       ]);
       return bindAsyncDagExternalWorkSession(

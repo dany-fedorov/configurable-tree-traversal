@@ -1,3 +1,4 @@
+import { sameVertexId } from './identity';
 import { stronglyConnectedComponents } from '@core/scheduling/stronglyConnectedComponents';
 import type {
   DagDefinition,
@@ -8,6 +9,7 @@ import type {
 /** Check materialized membership and structural topology before source replay. */
 export function validateDefinition<Data, VertexId>(
   definition: DagDefinition<Data, VertexId>,
+  rootWorkToWorkPrerequisitePolicy: 'honor' | 'ignore' = 'honor',
 ): DagDefinitionIssue<VertexId>[] {
   const issues: DagDefinitionIssue<VertexId>[] = [];
   const byId = new Map(
@@ -104,7 +106,11 @@ export function validateDefinition<Data, VertexId>(
     const vertex = byId.get(id);
     if (vertex !== undefined) {
       for (const next of slotIds(vertex.childDiscoverySlots)) queue.push(next);
-      for (const next of vertex.workWaitsForWorkOf) queue.push(next);
+      if (rootWorkToWorkPrerequisitePolicy !== 'ignore' ||
+          entry.kind !== 'root' ||
+          !sameVertexId(entry.vertexId, id)) {
+        for (const next of vertex.workWaitsForWorkOf) queue.push(next);
+      }
       for (const next of vertex.workWaitsForSubgraphCompletionOf)
         queue.push(next);
     }

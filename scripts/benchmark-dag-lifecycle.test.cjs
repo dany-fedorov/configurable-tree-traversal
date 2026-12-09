@@ -275,3 +275,31 @@ test('CLI loads directory or entry and emits bounded artifact-linked JSON for ev
   assert.equal(child.status, 1);
   assert.match(child.stderr, /positive integer/);
 });
+
+test('work breakdown query benchmark verifies an independently derived C-join ranking', () => {
+  const sample = benchmark.runWorkBreakdownQuerySample(library, {
+    groups: 2,
+    leavesPerGroup: 2,
+    joins: true,
+  });
+  assert.deepEqual(sample.fixture, {
+    groups: 2,
+    leavesPerGroup: 2,
+    joins: true,
+    liveVertices: 6,
+    targets: 4,
+  });
+  assert.deepEqual(sample.longestLeafWorkChains, [8, 7, 5, 3]);
+  assert.ok(sample.blockerCount > 0);
+  assert.deepEqual(Object.keys(sample.timings), [
+    'preparationMs',
+    'sessionReplayMs',
+    'advanceMs',
+    'captureMs',
+    'individualExplanationsMs',
+    'batchExplanationsMs',
+    'baselineRankingMs',
+    'weightedChainsMs',
+  ]);
+  assert.ok(Object.values(sample.timings).every(Number.isFinite));
+});

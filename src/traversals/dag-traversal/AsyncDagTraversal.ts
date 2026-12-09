@@ -78,6 +78,7 @@ export class AsyncDagTraversalBuilder<
         | {
             rootWorkToWorkPrerequisitePolicy?: never;
             undeclaredWorkToWorkPrerequisitePolicy?: never;
+            structuralPrerequisiteInheritance?: never;
             treeDiscoverySource: unknown extends VertexId
               ? AsyncTreeDiscoverySource<
                   SourceVertexTypes,

@@ -33,8 +33,10 @@ export const DAG_OPTION_KEYS = [
   'discoveryTiming',
   'rootWorkToWorkPrerequisitePolicy',
   'undeclaredWorkToWorkPrerequisitePolicy',
+  'structuralPrerequisiteInheritance',
   'sourceRootIsHiddenEntryHolder',
   'acceptedCompletedWorkVertexIds',
+  'acceptedAbandonedWorkVertexIds',
 ] as const;
 export const OBJECT_SOURCE_OPTION_KEYS = [
   'enumerateChildPropertyHints',
@@ -116,19 +118,20 @@ export function assertTraversalFields(
     discoveryTiming !== 'completeBeforeAnyVisitor'
   )
     throw new TypeError('Invalid discoveryTiming policy');
-  const acceptedCompletedWorkVertexIds: unknown = Reflect.get(
-    options,
+  for (const key of [
     'acceptedCompletedWorkVertexIds',
-  );
-  if (
-    acceptedCompletedWorkVertexIds !== undefined &&
-    (acceptedCompletedWorkVertexIds === null ||
-      typeof acceptedCompletedWorkVertexIds !== 'object' ||
-      typeof Reflect.get(acceptedCompletedWorkVertexIds, Symbol.iterator) !==
-        'function' ||
-      typeof Reflect.get(acceptedCompletedWorkVertexIds, 'has') !== 'function')
-  )
-    throw new TypeError('acceptedCompletedWorkVertexIds must be a set');
+    'acceptedAbandonedWorkVertexIds',
+  ]) {
+    const value: unknown = Reflect.get(options, key);
+    if (
+      value !== undefined &&
+      (value === null ||
+        typeof value !== 'object' ||
+        typeof Reflect.get(value, Symbol.iterator) !== 'function' ||
+        typeof Reflect.get(value, 'has') !== 'function')
+    )
+      throw new TypeError(`${key} must be a set`);
+  }
   for (const key of ['treeDiscoverySource', 'dagDiscoverySource']) {
     const source: unknown = Reflect.get(options, key);
     if (

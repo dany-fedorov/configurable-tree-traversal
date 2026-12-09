@@ -1,3 +1,4 @@
+import type { EffectivePrerequisites } from '@core/scheduling/structuralPrerequisites';
 import {
   liveResolvedGraphView,
   livePreCommandDiscoveredGraphView,
@@ -143,6 +144,10 @@ export class ResolvedGraphsContainer<
     ) as LivePreCommandDiscoveredGraphView<InputVertexTypes, VertexId> | null;
     this.originalGraphRefsMap = this.snapshot?.refsMap ?? null;
   }
+
+  /** Authored root W is retained for captures even when it creates no demand. */
+  ignoredRootWorkPrerequisites: readonly VertexId[] | undefined;
+  effectivePrerequisites: ReadonlyMap<VertexId, EffectivePrerequisites> | undefined;
 
   acceptRoot(
     ref: InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>,

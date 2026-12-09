@@ -1,3 +1,4 @@
+import { copyDagMilestoneConstraint, copyDagMilestoneCycleWitnesses } from '@core/errors/DagTraversalStallError';
 import type { DagInspectionState } from '@core/graph/types';
 import { TraversalRunnerStatus } from '@core/TraversalRunner';
 import type { DagProgressSnapshot } from './DagProgress';
@@ -54,15 +55,19 @@ function unavailableObservation(): never {
     'Terminal DAG observation facts are unavailable: retain the original runner state or a structural copy of it',
   );
 }
-const unavailable: ObservationSource = {
+type RetainedObservation = ObservationSource & {
+  inspectProgressByVertexId(): DagProgressSnapshot['progressByVertexId'];
+};
+const unavailable: RetainedObservation = {
   inspectDagState: unavailableObservation,
+  inspectProgressByVertexId: unavailableObservation,
   captureProgressSnapshot: unavailableObservation,
 };
 
 export function getDagTerminalObservation(
   state: { status: TraversalRunnerStatus },
   hasVertices: boolean,
-): ObservationSource | undefined {
+): RetainedObservation | undefined {
   if (
     state.status !== TraversalRunnerStatus.FINISHED &&
     state.status !== TraversalRunnerStatus.FAILED
@@ -101,6 +106,10 @@ class DagTerminalObservation implements ObservationSource {
       })),
       discoveryComplete: this.state.discoveryComplete,
     };
+  }
+
+  inspectProgressByVertexId() {
+    return this.progress.progressByVertexId;
   }
 
   captureProgressSnapshot(): DagProgressSnapshot {
@@ -143,6 +152,8 @@ class DagTerminalObservation implements ObservationSource {
         captureProgressSnapshot.subgraphCompletionCommittedVertexIds.slice(),
       unmatchedCompletedWorkSeedVertexIds:
         captureProgressSnapshot.unmatchedCompletedWorkSeedVertexIds.slice(),
+      unmatchedAbandonedWorkSeedVertexIds:
+        captureProgressSnapshot.unmatchedAbandonedWorkSeedVertexIds.slice(),
       invalidDependencyTopologyDiagnostics:
         invalidDependencyTopologyDiagnostics === null
           ? null
@@ -161,13 +172,16 @@ class DagTerminalObservation implements ObservationSource {
                 invalidDependencyTopologyDiagnostics.milestoneCycleVertexIdComponents.map(
                   (ids) => ids.slice(),
                 ),
+              milestoneCycleWitnesses: copyDagMilestoneCycleWitnesses(
+                invalidDependencyTopologyDiagnostics.milestoneCycleWitnesses,
+              ),
               originalMilestoneConstraints:
                 invalidDependencyTopologyDiagnostics.originalMilestoneConstraints.map(
-                  (edge) => ({
-                    waitingMilestone: { ...edge.waitingMilestone },
-                    prerequisiteMilestone: { ...edge.prerequisiteMilestone },
-                    reason: edge.reason,
-                  }),
+                  copyDagMilestoneConstraint,
+                ),
+              effectiveMilestoneConstraints:
+                invalidDependencyTopologyDiagnostics.effectiveMilestoneConstraints.map(
+                  copyDagMilestoneConstraint,
                 ),
               nonCyclePrerequisiteBlockedVertexIds:
                 invalidDependencyTopologyDiagnostics.nonCyclePrerequisiteBlockedVertexIds.slice(),

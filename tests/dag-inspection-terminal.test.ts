@@ -320,6 +320,12 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       'changed' as unknown as typeof first;
     diagnostics.unresolvedPrerequisiteVertexIds.push({ name: 'changed' });
     diagnostics.milestoneCycleVertexIdComponents[0]!.pop();
+    const witness = diagnostics.milestoneCycleWitnesses[0]!;
+    expect(witness.milestones[0]!.vertexId).toBe(first);
+    witness.milestones[0]!.vertexId = { name: 'changed' };
+    witness.milestones.pop();
+    witness.reasons.pop();
+    diagnostics.milestoneCycleWitnesses.pop();
     diagnostics.originalMilestoneConstraints[0]!.waitingMilestone.vertexId = {
       name: 'changed',
     };

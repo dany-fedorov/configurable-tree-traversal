@@ -4,6 +4,8 @@ import {
   DagTraversalStallError,
   type VertexDataAndChildHintTypes,
   type DagMilestoneConstraint,
+  type DagMilestoneCycleWitness,
+  type DagTraversalStallDiagnostics,
 } from '../src';
 
 type G = VertexDataAndChildHintTypes<string, string>;
@@ -20,6 +22,20 @@ function edge(
     reason,
   };
 }
+function expectWitnessHops(diagnostics: DagTraversalStallDiagnostics) {
+  for (const { milestones, reasons } of diagnostics.milestoneCycleWitnesses) {
+    expect(milestones[0]).toEqual(milestones[milestones.length - 1]);
+    expect(reasons).toHaveLength(milestones.length - 1);
+    for (const [index, reason] of reasons.entries()) {
+      expect(diagnostics.originalMilestoneConstraints).toContainEqual({
+        waitingMilestone: milestones[index],
+        prerequisiteMilestone: milestones[index + 1],
+        reason,
+      });
+    }
+  }
+}
+
 async function failure(operation: () => unknown) {
   try {
     await operation();
@@ -114,8 +130,33 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
           ];
           expect(error.diagnostics).toMatchObject({
             milestoneCycleVertexIdComponents: [['root', 'child']],
+            milestoneCycleWitnesses: [
+              completion
+                ? {
+                    milestones: [
+                      { vertexId: 'root', milestone: 'subgraphCompletion' },
+                      { vertexId: 'child', milestone: 'subgraphCompletion' },
+                      { vertexId: 'child', milestone: 'workCompletion' },
+                      { vertexId: 'root', milestone: 'subgraphCompletion' },
+                    ],
+                    reasons: [
+                      'structuralChild',
+                      'ownWork',
+                      'subgraphCompletionDependency',
+                    ],
+                  }
+                : {
+                    milestones: [
+                      { vertexId: 'root', milestone: 'workCompletion' },
+                      { vertexId: 'child', milestone: 'workCompletion' },
+                      { vertexId: 'root', milestone: 'workCompletion' },
+                    ],
+                    reasons: ['workDependency', 'workDependency'],
+                  },
+            ],
             originalMilestoneConstraints: expected,
           });
+          expectWitnessHops(error.diagnostics);
           const first =
             runner.captureProgressSnapshot()
               .invalidDependencyTopologyDiagnostics!;
@@ -124,10 +165,9 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
               .invalidDependencyTopologyDiagnostics!;
           expect(first).toMatchObject({
             originalMilestoneConstraints: expected,
+            milestoneCycleWitnesses: error.diagnostics.milestoneCycleWitnesses,
           });
-          expect(second).toMatchObject({
-            originalMilestoneConstraints: expected,
-          });
+          expect(second).toEqual(first);
         }
       });
     }
@@ -250,7 +290,19 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       edge('b', 'workCompletion', 'a', 'workCompletion', 'workDependency'),
       edge('b', 'subgraphCompletion', 'b', 'workCompletion', 'ownWork'),
     ];
-    expect(error.diagnostics).toMatchObject({ originalMilestoneConstraints });
+    expect(error.diagnostics).toMatchObject({
+      originalMilestoneConstraints,
+      milestoneCycleWitnesses: [
+        {
+          milestones: ['a', 'b', 'a'].map((vertexId) => ({
+            vertexId,
+            milestone: 'workCompletion',
+          })),
+          reasons: ['workDependency', 'workDependency'],
+        },
+      ],
+    });
+    expectWitnessHops(error.diagnostics);
     expect(
       runner.captureProgressSnapshot().invalidDependencyTopologyDiagnostics,
     ).toMatchObject({ originalMilestoneConstraints });
@@ -260,7 +312,7 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
   });
 }
 
-test('manual historical diagnostics default to an empty detached edge list', () => {
+test('manual historical diagnostics default to empty constraint and witness lists', () => {
   const error = new DagTraversalStallError({
     blockedVertexPrerequisiteReports: [],
     unresolvedPrerequisiteVertexIds: [],
@@ -268,7 +320,10 @@ test('manual historical diagnostics default to an empty detached edge list', () 
     nonCyclePrerequisiteBlockedVertexIds: [],
     incompleteVertexIdsWithoutUnmetPrerequisites: [],
   });
-  expect(error.diagnostics).toMatchObject({ originalMilestoneConstraints: [] });
+  expect(error.diagnostics).toMatchObject({
+    originalMilestoneConstraints: [],
+    milestoneCycleWitnesses: [],
+  });
 });
 
 for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
@@ -341,6 +396,32 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       runner.captureProgressSnapshot().invalidDependencyTopologyDiagnostics!;
     const second =
       runner.captureProgressSnapshot().invalidDependencyTopologyDiagnostics!;
+    expectWitnessHops(error.diagnostics);
+    const expectedWitnesses = [root, ...ids].map(
+      (vertexId) => ({
+        milestones: [
+          { vertexId, milestone: 'workCompletion' },
+          { vertexId, milestone: 'workCompletion' },
+        ],
+        reasons: ['workDependency'],
+      }),
+    );
+    expect(error.diagnostics.milestoneCycleWitnesses).toEqual(
+      expectedWitnesses,
+    );
+    expect(first.milestoneCycleWitnesses).toEqual(expectedWitnesses);
+    for (const [witnesses, index] of [
+      [error.diagnostics.milestoneCycleWitnesses, 0],
+      [first.milestoneCycleWitnesses, 1],
+    ] as const) {
+      const witness = witnesses[index]!;
+      expect(witness.milestones[0]!.vertexId).toBe(index === 0 ? root : twin);
+      expect(witness.milestones[0]).not.toBe(witness.milestones[1]);
+      witness.milestones[0]!.vertexId = 'changed witness';
+      witness.reasons.pop();
+      witnesses.pop();
+    }
+    expect(second.milestoneCycleWitnesses).toEqual(expectedWitnesses);
     const errorEdges = error.diagnostics.originalMilestoneConstraints;
     const firstEdges = first.originalMilestoneConstraints;
     const secondEdges = second.originalMilestoneConstraints;
@@ -378,6 +459,7 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       runner.captureProgressSnapshot().invalidDependencyTopologyDiagnostics,
     ).toMatchObject({
       originalMilestoneConstraints: expected,
+      milestoneCycleWitnesses: expectedWitnesses,
     });
     expect(Object.isFrozen(root)).toBe(false);
     expect(Object.isFrozen(twin)).toBe(false);
@@ -388,12 +470,22 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
 
 test('manual labelled diagnostics copy arrays, edges and both milestone records', () => {
   const vertexId = {};
+  const milestoneCycleWitnesses: DagMilestoneCycleWitness[] = [
+    {
+      milestones: [
+        { vertexId, milestone: 'workCompletion' },
+        { vertexId, milestone: 'workCompletion' },
+      ],
+      reasons: ['workDependency'],
+    },
+  ];
   const input = {
     blockedVertexPrerequisiteReports: [],
     unresolvedPrerequisiteVertexIds: [],
     milestoneCycleVertexIdComponents: [],
     nonCyclePrerequisiteBlockedVertexIds: [],
     incompleteVertexIdsWithoutUnmetPrerequisites: [],
+    milestoneCycleWitnesses,
     originalMilestoneConstraints: [
       edge(
         vertexId,
@@ -408,6 +500,23 @@ test('manual labelled diagnostics copy arrays, edges and both milestone records'
   expect(error.diagnostics).toMatchObject({
     originalMilestoneConstraints: input.originalMilestoneConstraints,
   });
+  const inputWitness = milestoneCycleWitnesses[0]!;
+  inputWitness.milestones[0]!.milestone = 'subgraphCompletion';
+  inputWitness.milestones.pop();
+  inputWitness.reasons.pop();
+  milestoneCycleWitnesses.pop();
+  expect(error.diagnostics.milestoneCycleWitnesses).toEqual([
+    {
+      milestones: [
+        { vertexId, milestone: 'workCompletion' },
+        { vertexId, milestone: 'workCompletion' },
+      ],
+      reasons: ['workDependency'],
+    },
+  ]);
+  expect(
+    error.diagnostics.milestoneCycleWitnesses[0]!.milestones[0]!.vertexId,
+  ).toBe(vertexId);
   const edges = error.diagnostics.originalMilestoneConstraints;
   expect(edges).not.toBe(input.originalMilestoneConstraints);
   expect(edges[0]).not.toBe(input.originalMilestoneConstraints[0]);

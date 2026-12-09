@@ -75,9 +75,11 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       ],
       unresolvedPrerequisiteVertexIds: ['missing'],
       milestoneCycleVertexIdComponents: [],
+      milestoneCycleWitnesses: [],
       nonCyclePrerequisiteBlockedVertexIds: ['bad'],
       incompleteVertexIdsWithoutUnmetPrerequisites: [],
       originalMilestoneConstraints: expect.any(Array),
+      effectiveMilestoneConstraints: expect.any(Array),
     });
     captureProgressSnapshot.invalidDependencyTopologyDiagnostics!.blockedVertexPrerequisiteReports[0]!.unmetPrerequisiteVertexIds.length = 0;
     captureProgressSnapshot.invalidDependencyTopologyDiagnostics!.nonCyclePrerequisiteBlockedVertexIds.length = 0;
@@ -163,9 +165,19 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       ],
       unresolvedPrerequisiteVertexIds: [missing],
       milestoneCycleVertexIdComponents: [[cycle]],
+      milestoneCycleWitnesses: [
+        {
+          milestones: [
+            { vertexId: cycle, milestone: 'workCompletion' },
+            { vertexId: cycle, milestone: 'workCompletion' },
+          ],
+          reasons: ['workDependency'],
+        },
+      ],
       nonCyclePrerequisiteBlockedVertexIds: [bad],
       incompleteVertexIdsWithoutUnmetPrerequisites: [],
       originalMilestoneConstraints: expect.any(Array),
+      effectiveMilestoneConstraints: expect.any(Array),
     });
     expect(
       partial.invalidDependencyTopologyDiagnostics!

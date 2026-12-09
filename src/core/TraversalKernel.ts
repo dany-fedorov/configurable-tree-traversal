@@ -25,6 +25,7 @@ import type {
 import type { ChainState, FrameState, KernelOptions } from '@core/kernelTypes';
 import { GraphScheduling } from '@core/scheduling/GraphScheduling';
 import { PrerequisiteResolution } from '@core/scheduling/PrerequisiteResolution';
+import type { GraphStall } from '@core/scheduling/types';
 import type { TraversalStopReason } from '@core/TraversalRunner';
 import { TraversalRunnerStatus } from '@core/TraversalRunner';
 import { TraversalVisitorCommandName } from '@core/TraversalVisitor';
@@ -57,7 +58,7 @@ import type {
 } from './TraversalRunnerIterableConfig';
 
 type NormalizedDagSettlementOutcome =
-  | { kind: 'workCompleted' }
+  | { kind: 'workCompleted' | 'workAbandoned' }
   | { kind: 'traversalFailed'; error: unknown };
 
 function normalizeDagSettlementOutcome(
@@ -69,8 +70,11 @@ function normalizeDagSettlementOutcome(
         throw new TypeError('DAG settlement cannot mix kind and ok feedback');
       }
       const kind = outcome.kind;
-      if (kind === 'workCompleted' && !('error' in outcome)) {
-        return { kind: 'workCompleted' };
+      if (
+        (kind === 'workCompleted' || kind === 'workAbandoned') &&
+        !('error' in outcome)
+      ) {
+        return { kind };
       }
       if (kind === 'traversalFailed' && 'error' in outcome) {
         return { kind: 'traversalFailed', error: outcome.error };
@@ -151,6 +155,9 @@ export class TraversalKernel<
   private readonly frames = new Map<number, FrameState<T, R>>();
   private readonly chains = new Map<number, ChainRuntime<T, R>>();
   private readonly startedExpansions = new Set<InternalVertexRef<T | R>>();
+  private readonly discoveryOnlyExpansions = new Set<
+    InternalVertexRef<T | R>
+  >();
   private readonly deferred = new Map<
     InternalVertexRef<T | R>,
     {
@@ -179,8 +186,10 @@ export class TraversalKernel<
   private rootRequested = false;
   private rootSettled = false;
   private pauseRequested = false;
-  private haltReason: 'prepared' | 'paused' | 'awaitingSettlement' | null =
-    null;
+  private haltReason: Exclude<
+    TraversalStopReason,
+    'finished' | 'failed'
+  > | null = null;
   private failure: { error: unknown } | null = null;
   private readonly boundaries: Boundary<T | R>[] = [];
 
@@ -201,6 +210,8 @@ export class TraversalKernel<
       options.discoveryTiming === 'completeBeforeAnyVisitor',
       options.rootWorkToWorkPrerequisitePolicy,
       options.undeclaredWorkToWorkPrerequisitePolicy,
+      options.acceptedAbandonedWorkVertexIds,
+      options.structuralPrerequisiteInheritance,
     );
     this.prerequisites =
       options.hasPrerequisiteResolver === true
@@ -473,22 +484,55 @@ export class TraversalKernel<
       ) {
         const stall = this.scheduling.getStall();
         if (stall !== null) {
-          if (
-            this.hasDeferredWork() &&
-            this.captureProgressSnapshot()
-              .invalidDependencyTopologyDiagnostics === null
-          )
-            return this.halt('awaitingSettlement');
-          const error = new DagTraversalStallError(
-            this.scheduling.diagnoseStall(stall),
-          );
-          engineDagValidationErrors.set(this.options.container.store, error);
-          this.fail(error);
-          return { kind: 'FAILED', error };
+          const action = this.advanceDagQuiescence(stall);
+          if (action === 'PROGRESSED') continue;
+          return action;
         }
       }
       return { kind: 'WAIT' };
     }
+  }
+
+  private advanceDagQuiescence(stall: GraphStall<T | R>): KernelAction<T, R> | 'PROGRESSED' {
+    const abandonment = this.scheduling.inspectAbandonmentImpact();
+    if (abandonment?.kind === 'expand') {
+      this.discoveryOnlyExpansions.add(abandonment.ref);
+      this.expansionQueue.push(abandonment.ref);
+      return 'PROGRESSED';
+    }
+    const deferredRefs = this.getUnsettledWorkRefs();
+    const hasDeferredWork = deferredRefs.length > 0;
+    const topology =
+      hasDeferredWork || abandonment !== null
+        ? this.scheduling.diagnoseTopology(
+            this.options.container.liveResolvedGraphView.getVertexRefs(),
+          )
+        : null;
+    const hasCycle =
+      (topology?.milestoneCycleVertexIdComponents.length ?? 0) > 0;
+    const hasMissing =
+      (topology?.unresolvedPrerequisiteVertexIds.length ?? 0) > 0;
+    if (!hasCycle) {
+      if (
+        hasDeferredWork &&
+        (!hasMissing ||
+          (!this.isDiscoveryComplete() &&
+            (abandonment === null ||
+              this.scheduling.couldDeferredWorkExposeDiscovery(deferredRefs))))
+      )
+        return this.halt('awaitingSettlement');
+      if (!hasMissing && abandonment?.allResidualBlocked)
+        return this.halt('blockedByAbandonedWork');
+    }
+    const diagnostics = this.scheduling.diagnoseStall(stall);
+    if (abandonment !== null && hasMissing) {
+      diagnostics.unresolvedPrerequisiteVertexIds =
+        topology!.unresolvedPrerequisiteVertexIds;
+    }
+    const error = new DagTraversalStallError(diagnostics);
+    engineDagValidationErrors.set(this.options.container.store, error);
+    this.fail(error);
+    return { kind: 'FAILED', error };
   }
 
   submit(reply: CallbackReply<T, R>): void {
@@ -755,7 +799,7 @@ export class TraversalKernel<
     };
   }
 
-  captureProgressSnapshot(): DagProgressSnapshot {
+  private captureDagWorkProgress() {
     const graph = this.options.container.liveResolvedGraphView;
     const work = this.scheduling
       .inspectWork()
@@ -764,44 +808,24 @@ export class TraversalKernel<
       Array.from(this.chains.values(), ({ state }) => state.ref),
     );
     const vertices = new Map<VertexId, DagVertexProgress>();
-    const readyOrDeferredIds: VertexId[] = [];
-    const deferredWorkIds: VertexId[] = [];
-    const awaitingSettlement: DagWorkAwaitingSettlement[] = [];
-    const activeVisitorVertexIds: VertexId[] = [];
-    const completedWorkIds: VertexId[] = [];
-    const completedSubgraphIds: VertexId[] = [];
-    let pending = 0;
+    const hasPendingInheritance = this.scheduling.hasPendingInheritance();
     for (const item of work) {
       const id = graph.requireVertexId(item.ref);
       const deferred = this.deferred.get(item.ref);
       const running = inFlight.has(item.ref);
       const state = item.initialCommitted
         ? 'workCompletionCommitted'
+        : this.scheduling.isWorkAbandoned(item.ref)
+        ? 'workAbandoned'
         : running
         ? 'workVisitorChainAdmitted'
         : deferred !== undefined
         ? 'workCompletionDeferred'
-        : item.unmet.size === 0 && item.unmetComplete.size === 0
+        : !hasPendingInheritance &&
+          item.unmet.size === 0 &&
+          item.unmetComplete.size === 0
         ? 'readyForWorkVisitorAdmission'
         : 'waitingForPrerequisiteMilestones';
-      if (state === 'waitingForPrerequisiteMilestones') pending += 1;
-      if (
-        state === 'readyForWorkVisitorAdmission' ||
-        state === 'workCompletionDeferred'
-      )
-        readyOrDeferredIds.push(id);
-      if (state === 'workCompletionDeferred') {
-        deferredWorkIds.push(id);
-        if (deferred!.outcome === undefined) {
-          awaitingSettlement.push({
-            vertexId: id,
-            settlementToken: deferred!.generation,
-          });
-        }
-      }
-      if (running) activeVisitorVertexIds.push(id);
-      if (item.initialCommitted) completedWorkIds.push(id);
-      if (item.completionCommitted) completedSubgraphIds.push(id);
       vertices.set(id, {
         vertexId: id,
         workState: state,
@@ -818,6 +842,47 @@ export class TraversalKernel<
           : {}),
       });
     }
+    return { work, vertices, inFlight };
+  }
+
+  captureDagWorkProgressByVertexId(): ReadonlyMap<VertexId, DagVertexProgress> {
+    return this.captureDagWorkProgress().vertices;
+  }
+
+  captureProgressSnapshot(): DagProgressSnapshot {
+    const graph = this.options.container.liveResolvedGraphView;
+    const { work, vertices, inFlight } = this.captureDagWorkProgress();
+    const readyOrDeferredIds: VertexId[] = [];
+    const deferredWorkIds: VertexId[] = [];
+    const awaitingSettlement: DagWorkAwaitingSettlement[] = [];
+    const activeVisitorVertexIds: VertexId[] = [];
+    const completedWorkIds: VertexId[] = [];
+    const completedSubgraphIds: VertexId[] = [];
+    let pending = 0;
+    for (const { ref } of work) {
+      const id = graph.requireVertexId(ref);
+      const { workState: state, subgraphCompletionCommitted } =
+        vertices.get(id)!;
+      if (state === 'waitingForPrerequisiteMilestones') pending += 1;
+      if (
+        state === 'readyForWorkVisitorAdmission' ||
+        state === 'workCompletionDeferred'
+      )
+        readyOrDeferredIds.push(id);
+      if (state === 'workCompletionDeferred') {
+        deferredWorkIds.push(id);
+        const deferred = this.deferred.get(ref)!;
+        if (deferred.outcome === undefined) {
+          awaitingSettlement.push({
+            vertexId: id,
+            settlementToken: deferred.generation,
+          });
+        }
+      }
+      if (inFlight.has(ref)) activeVisitorVertexIds.push(id);
+      if (state === 'workCompletionCommitted') completedWorkIds.push(id);
+      if (subgraphCompletionCommitted) completedSubgraphIds.push(id);
+    }
     const complete = this.rootSettled && this.isDiscoveryComplete();
     const diagnostics = this.scheduling.diagnoseTopology(
       work.map(({ ref }) => ref),
@@ -827,8 +892,10 @@ export class TraversalKernel<
     if (diagnostics !== null) {
       diagnostics.blockedVertexPrerequisiteReports = work
         .filter(
-          ({ initialCommitted, unmet, unmetComplete }) =>
-            !initialCommitted && (unmet.size > 0 || unmetComplete.size > 0),
+          ({ ref, unmet, unmetComplete }) =>
+            vertices.get(graph.requireVertexId(ref))!.workState ===
+              'waitingForPrerequisiteMilestones' &&
+            (unmet.size > 0 || unmetComplete.size > 0),
         )
         .map(({ ref, unmet, unmetComplete }) => ({
           vertexId: graph.requireVertexId(ref),
@@ -842,6 +909,14 @@ export class TraversalKernel<
             vertices.get(id)!.workState === 'waitingForPrerequisiteMilestones',
         );
     }
+    const topologyFailure = engineDagValidationErrors.get(
+      this.options.container.store,
+    );
+    const missingIsDefinitive =
+      complete ||
+      (topologyFailure !== undefined &&
+        this.failure?.error === topologyFailure &&
+        this.scheduling.hasAbandonedWork());
     return {
       discovery: {
         timing: this.options.discoveryTiming ?? 'incrementalDuringTraversal',
@@ -866,10 +941,13 @@ export class TraversalKernel<
       subgraphCompletionCommittedVertexIds: completedSubgraphIds,
       unmatchedCompletedWorkSeedVertexIds:
         this.scheduling.getUnusedCompletedWorkIds(),
+      unmatchedAbandonedWorkSeedVertexIds:
+        this.scheduling.getUnusedAbandonedWorkIds(),
       invalidDependencyTopologyDiagnostics:
         diagnostics !== null &&
         (diagnostics.milestoneCycleVertexIdComponents.length > 0 ||
-          (complete && diagnostics.unresolvedPrerequisiteVertexIds.length > 0))
+          (missingIsDefinitive &&
+            diagnostics.unresolvedPrerequisiteVertexIds.length > 0))
           ? diagnostics
           : null,
     };
@@ -891,7 +969,7 @@ export class TraversalKernel<
     if (previous !== undefined) {
       if (
         previous.kind === normalized.kind &&
-        (previous.kind === 'workCompleted' ||
+        (previous.kind !== 'traversalFailed' ||
           (normalized.kind === 'traversalFailed' &&
             Object.is(previous.error, normalized.error)))
       )
@@ -902,16 +980,18 @@ export class TraversalKernel<
       throw new TypeError('Cannot settle a failed runner');
     deferred.outcome = normalized;
     if (normalized.kind === 'workCompleted') this.commitChain(deferred.state);
-    else this.fail(normalized.error);
+    else if (normalized.kind === 'traversalFailed') this.fail(normalized.error);
+    else this.scheduling.abandonWork(deferred.state.ref);
     return true;
   }
 
-  private hasDeferredWork(): boolean {
-    return Array.from(this.deferred.values()).some(
-      ({ state, outcome }) =>
-        outcome === undefined &&
-        this.options.container.liveResolvedGraphView.has(state.ref),
-    );
+  private getUnsettledWorkRefs(): InternalVertexRef<T | R>[] {
+    const graph = this.options.container.liveResolvedGraphView;
+    return Array.from(this.deferred.values())
+      .filter(
+        ({ state, outcome }) => outcome === undefined && graph.has(state.ref),
+      )
+      .map(({ state }) => state.ref);
   }
 
   private processSubmittedOutcomes(): void {
@@ -1276,7 +1356,8 @@ export class TraversalKernel<
     let chainState: unknown;
     for (const command of commands) {
       if (
-        this.options.discoveryTiming === 'completeBeforeAnyVisitor' &&
+        (this.options.discoveryTiming === 'completeBeforeAnyVisitor' ||
+          this.discoveryOnlyExpansions.has(runtime.state.ref)) &&
         (command.commandName ===
           TraversalVisitorCommandName.SKIP_PENDING_CHILD_DISCOVERY_OF_CURRENT_VERTEX ||
           command.commandName ===
@@ -2028,6 +2109,7 @@ export class TraversalKernel<
       !this.discoveryValidated &&
       (this.options.discoveryTiming === 'completeBeforeAnyVisitor' ||
         this.options.acceptedCompletedWorkVertexIds !== undefined ||
+        this.options.acceptedAbandonedWorkVertexIds !== undefined ||
         this.scheduling.usesCompletionDependencies() ||
         this.prerequisites !== null)
     ) {
@@ -2248,7 +2330,7 @@ export class TraversalKernel<
   }
 
   private halt(
-    reason: 'prepared' | 'paused' | 'awaitingSettlement' = 'paused',
+    reason: NonNullable<typeof this.haltReason> = 'paused',
   ): KernelAction<T, R> {
     this.haltReason = reason;
     this.setStatus(TraversalRunnerStatus.SUSPENDED);
@@ -2269,6 +2351,7 @@ export class TraversalKernel<
     ) ?? []) {
       this.invalidateOwner(owner);
     }
+    for (const ref of refs) this.discoveryOnlyExpansions.delete(ref);
     for (const [id, frame] of this.frames) {
       if (refs.has(frame.ref)) {
         this.invalidateOwner(frame.owner);

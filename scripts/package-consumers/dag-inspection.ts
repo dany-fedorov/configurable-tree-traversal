@@ -8,6 +8,12 @@ import {
   type DagMilestoneExplanation,
   type DagMilestoneBlocker,
   type DagMilestoneStatus,
+  type DagMilestoneCycleWitness,
+  type DagEffectiveMilestoneQueryResult,
+  type DagDefinitionPreparationOptions,
+  type DagWeightedWorkChainQuery,
+  type DagWeightedWorkChainResult,
+  discoverValidateAndCaptureDag,
 } from 'configurable-tree-traversal';
 import * as cjs from 'configurable-tree-traversal';
 import * as dag from 'configurable-tree-traversal/traversals/dag-traversal';
@@ -115,3 +121,49 @@ const legacyUnknown: unknown =
 const legacyDomain: { task: string } | null | undefined | number =
   heterogeneousStall.diagnostics.blockedVertexPrerequisiteReports[0]!.vertexId;
 void [legacyUnknown, legacyDomain];
+
+const batch: readonly DagMilestoneExplanation<ID>[] =
+  inspections[0]!.explainMilestones([
+    { vertexId: 'build', milestone: 'workCompletion' },
+  ]);
+const weightQuery: dag.DagWeightedWorkChainQuery<ID> = {
+  weightOf: (id) => (id === 'build' ? 2 : 3),
+  direction: 'dependents',
+};
+const equivalentQuery: DagWeightedWorkChainQuery<ID> = weightQuery;
+const inheritance: DagDefinitionPreparationOptions = {
+  structuralPrerequisiteInheritance: 'unionWithStructuralAncestors',
+};
+const topology = discoverValidateAndCaptureDag({ ...source, ...inheritance });
+if (topology.kind === 'valid') {
+  const result: DagWeightedWorkChainResult<ID> =
+    topology.validatedTopology.queryLongestWeightedWorkChains(equivalentQuery);
+  const session = topology.validatedTopology.createExternalWorkSession({
+    acceptedAbandonedWorkVertexIds: new Set<ID>(['build']),
+  });
+  const boundary = session.runUntilWorkBoundary();
+  if (boundary.kind === 'awaitingSettlement') {
+    const receipt: dag.DagSettlementReceipt = session.acceptWorkAbandoned(
+      boundary.workSettlementTickets[0]!,
+    );
+    void receipt;
+  }
+  void result.getChainFrom('review');
+} else {
+  for (const issue of topology.issues) {
+    if (issue.kind !== 'milestoneDependencyStall') continue;
+    const mixed: dag.DagMilestoneCycleWitness<ID>[] =
+      issue.diagnostics.milestoneCycleWitnesses;
+    const sameWitnesses: DagMilestoneCycleWitness<ID>[] = mixed;
+    void sameWitnesses;
+  }
+}
+void batch;
+
+const effective: DagEffectiveMilestoneQueryResult<ID> =
+  inspections[0]!.queryEffectivePrerequisiteMilestonesOf({
+    vertexId: 'review',
+    milestone: 'workCompletion',
+  });
+const copyTypes: dag.DagEffectiveMilestoneQueryResult<ID> = effective;
+void copyTypes;

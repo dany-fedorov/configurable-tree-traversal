@@ -1,3 +1,4 @@
+import { definedOptions } from '@core/assertPublicOptions';
 import { preparationIssue } from './preparationIssue';
 import type { ResolvedGraphsContainer } from '@core/graph/ResolvedGraphsContainer';
 import type { DagDiscoverySource } from '@core/TraversableGraph';
@@ -25,9 +26,11 @@ export function prepareDagSource<
     'sourceRootIsHiddenEntryHolder',
     'rootWorkToWorkPrerequisitePolicy',
     'undeclaredWorkToWorkPrerequisitePolicy',
+    'structuralPrerequisiteInheritance',
   ]);
+  const options = definedOptions(input);
   const captured = capturePreparedSource<SourceVertexTypes, VertexId>(
-    input.dagDiscoverySource,
+    options.dagDiscoverySource!,
     false,
   );
   const runner = new DagTraversalBuilder<
@@ -35,7 +38,7 @@ export function prepareDagSource<
     SourceVertexTypes,
     VertexId
   >({
-    ...input,
+    ...options,
     // This capture path invokes only the synchronous source callbacks above.
     dagDiscoverySource: captured.adapter as DagDiscoverySource<
       SourceVertexTypes,
@@ -63,7 +66,8 @@ export function prepareDagSource<
         VertexId
       >,
       captured.candidates,
-      input.rootWorkToWorkPrerequisitePolicy ?? 'honor',
+      options.rootWorkToWorkPrerequisitePolicy ?? 'honor',
+      options.structuralPrerequisiteInheritance,
       authoredDefinition,
     ),
   };

@@ -4,13 +4,20 @@ import {
   DagTraversalStallError,
   type DagMilestone,
   type DagMilestoneConstraint,
+  type DagMilestoneCycleWitness,
   type DagProgressSnapshot,
   type DagTraversalStallDiagnostics,
   type VertexDataAndChildHintTypes,
   type DagDiscoverySource,
 } from '../src';
-import type { DagMilestoneConstraint as CoreEdge } from '../src/core';
-import type { DagMilestone as SubpathMilestone } from '../src/traversals/dag-traversal';
+import type {
+  DagMilestoneConstraint as CoreEdge,
+  DagMilestoneCycleWitness as CoreWitness,
+} from '../src/core';
+import type {
+  DagMilestone as SubpathMilestone,
+  DagMilestoneCycleWitness as SubpathWitness,
+} from '../src/traversals/dag-traversal';
 type ID = 'root' | 'child';
 type G = VertexDataAndChildHintTypes<string, ID>;
 const milestone: DagMilestone<ID> = {
@@ -52,6 +59,14 @@ for (const Constructor of [
   const diagnostics: DagTraversalStallDiagnostics<ID> | null =
     captureProgressSnapshot.invalidDependencyTopologyDiagnostics;
   if (diagnostics) {
+    const witness: DagMilestoneCycleWitness<ID> =
+      diagnostics.milestoneCycleWitnesses[0]!;
+    const coreWitness: CoreWitness<ID> = witness;
+    const subpathWitness: SubpathWitness<ID> = coreWitness;
+    const witnessVertexId: ID = subpathWitness.milestones[0]!.vertexId;
+    // @ts-expect-error Witnesses preserve the selected ID domain.
+    const otherWitnessId: 'other' = witnessVertexId;
+    void otherWitnessId;
     const edges: DagMilestoneConstraint<ID>[] =
       diagnostics.originalMilestoneConstraints;
     const vertexId: ID = edges[0]!.prerequisiteMilestone.vertexId;
@@ -65,6 +80,7 @@ const incomplete: DagTraversalStallDiagnostics<ID> = {
   blockedVertexPrerequisiteReports: [],
   unresolvedPrerequisiteVertexIds: [],
   milestoneCycleVertexIdComponents: [],
+  milestoneCycleWitnesses: [],
   nonCyclePrerequisiteBlockedVertexIds: [],
   incompleteVertexIdsWithoutUnmetPrerequisites: [],
 };

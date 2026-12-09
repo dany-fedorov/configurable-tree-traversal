@@ -17,6 +17,7 @@ export type TraversalStopReason =
   | 'prepared'
   | 'paused'
   | 'awaitingSettlement'
+  | 'blockedByAbandonedWork'
   | 'finished'
   | 'failed';
 
