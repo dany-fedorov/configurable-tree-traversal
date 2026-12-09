@@ -177,27 +177,22 @@ export function makeDagInspection<VertexId>(
         progress.unmetSubgraphCompletionMilestoneVertexIds.slice(),
     };
   };
-  type Walk = ReturnType<typeof makeMilestoneQuery<VertexId>>;
-  let walkAuthored: Walk | undefined;
-  let walkEffective: Walk | undefined;
-  const getEffectiveWalk = () =>
-    (walkEffective ??= makeMilestoneQuery(snapshot.effectiveEdges));
-  const unmetConstraints = new WeakMap<
-    DagMilestoneConstraint<VertexId>,
-    boolean
-  >();
+  type Index = ReturnType<typeof makeMilestoneQuery<VertexId>>;
+  type Walk = Index['walk'];
+  let authoredIndex: Index | undefined;
+  let effectiveIndex: Index | undefined;
+  let walkUnmet: Walk | undefined;
+  const getEffectiveIndex = () =>
+    (effectiveIndex ??= makeMilestoneQuery(snapshot.effectiveEdges));
   const isUnmetConstraint = (edge: DagMilestoneConstraint<VertexId>) => {
-    const cached = unmetConstraints.get(edge);
-    if (cached !== undefined) return cached;
     const waiter = status(edge.waitingMilestone);
-    const unmet =
+    return (
       !(
         edge.waitingMilestone.milestone === 'workCompletion' &&
         waiter.kind === 'live' &&
         waiter.workState === 'workAbandoned'
-      ) && !milestoneSatisfied(edge.prerequisiteMilestone);
-    unmetConstraints.set(edge, unmet);
-    return unmet;
+      ) && !milestoneSatisfied(edge.prerequisiteMilestone)
+    );
   };
   const explainMilestone = (
     input: DagMilestone<VertexId>,
@@ -227,12 +222,8 @@ export function makeDagInspection<VertexId>(
     const blockers: DagMilestoneBlocker<VertexId>[] = [];
     if (!isSatisfied) {
       // Start unsatisfied and admit only unmet endpoints: satisfied nodes never enter the queue.
-      const reachable = getEffectiveWalk()(
-        targetMilestone,
-        'prerequisites',
-        true,
-        isUnmetConstraint,
-      );
+      walkUnmet ??= getEffectiveIndex().filteredBy(isUnmetConstraint);
+      const reachable = walkUnmet(targetMilestone, 'prerequisites', true);
       const blockedWork = new Set<VertexId>();
       for (const edge of reachable.edges) {
         blockers.push({
@@ -321,11 +312,11 @@ export function makeDagInspection<VertexId>(
     direction: 'prerequisites' | 'dependents',
     options?: DagMilestoneQueryOptions,
   ): DagMilestoneQueryResult<VertexId> => {
-    walkAuthored ??= makeMilestoneQuery(snapshot.edges);
+    authoredIndex ??= makeMilestoneQuery(snapshot.edges);
     const { milestones, edges } = query(
       target,
       direction,
-      walkAuthored,
+      authoredIndex.walk,
       options,
     );
     return {
@@ -342,7 +333,7 @@ export function makeDagInspection<VertexId>(
     const { milestones, edges } = query(
       target,
       direction,
-      getEffectiveWalk(),
+      getEffectiveIndex().walk,
       options,
     );
     return {
