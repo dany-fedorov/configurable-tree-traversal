@@ -1,6 +1,7 @@
 import type { MilestoneDeclaration } from '@core/scheduling/dependencyMilestones';
 import { buildDependencyMilestoneConstraints } from '@core/scheduling/dependencyMilestones';
 import { declaredMilestoneTopology } from '@core/scheduling/structuralPrerequisites';
+import { assertOwnKeys } from '@core/assertPublicOptions';
 import type { VertexDataAndChildHintTypes } from '@core/TreeTypeParameters';
 import type { ResolvedGraphsContainer } from '@core/graph/ResolvedGraphsContainer';
 import type { DagDefinition } from './DagDefinition';
@@ -131,11 +132,20 @@ export function makePreparedDag<
     structuralPrerequisiteInheritance,
     queryLongestWeightedWorkChains: (
       options: DagWeightedWorkChainQuery<VertexId>,
-    ) =>
-      queryWeightedWorkChains(
+    ) => {
+      assertOwnKeys(options, ['direction', 'weightOf']);
+      const { direction, weightOf } = options;
+      if (direction !== 'prerequisites' && direction !== 'dependents')
+        throw new TypeError(
+          'Weighted work-chain direction must be prerequisites or dependents',
+        );
+      if (typeof weightOf !== 'function')
+        throw new TypeError('Weighted work-chain weightOf must be a function');
+      return queryWeightedWorkChains(
         buildDependencyMilestoneConstraints(weightedChainDeclarations),
-        options,
-      ),
+        { direction, weightOf },
+      );
+    },
     createIndependentRunnerFromValidatedTopology,
     createIndependentAsyncRunnerFromValidatedTopology,
     createExternalWorkSession: (options = {}) => {

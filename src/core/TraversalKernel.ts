@@ -155,9 +155,6 @@ export class TraversalKernel<
   private readonly frames = new Map<number, FrameState<T, R>>();
   private readonly chains = new Map<number, ChainRuntime<T, R>>();
   private readonly startedExpansions = new Set<InternalVertexRef<T | R>>();
-  private readonly discoveryOnlyExpansions = new Set<
-    InternalVertexRef<T | R>
-  >();
   private readonly deferred = new Map<
     InternalVertexRef<T | R>,
     {
@@ -170,6 +167,7 @@ export class TraversalKernel<
   private preparing = false;
   private executionStarted = false;
   private readonly expansionQueue: InternalVertexRef<T | R>[] = [];
+  private expansionQueueHead = 0;
   private readonly orders: PolicyOrders;
   private readonly depthFirstPolicy: DepthFirstPolicy<T | R> | null;
   private readonly breadthFirstPolicy: BreadthFirstPolicy<T | R> | null;
@@ -493,11 +491,22 @@ export class TraversalKernel<
     }
   }
 
-  private advanceDagQuiescence(stall: GraphStall<T | R>): KernelAction<T, R> | 'PROGRESSED' {
-    const abandonment = this.scheduling.inspectAbandonmentImpact();
-    if (abandonment?.kind === 'expand') {
-      this.discoveryOnlyExpansions.add(abandonment.ref);
-      this.expansionQueue.push(abandonment.ref);
+  private advanceDagQuiescence(
+    stall: GraphStall<T | R>,
+  ): KernelAction<T, R> | 'PROGRESSED' {
+    const hasWorkReadyVisitors = Boolean(
+      this.options.visitorMetadata[this.orders.initial]?.length,
+    );
+    // The phase filter can change on resume, so protect the commands of any
+    // work-ready visitor captured when this runner was created.
+    const expandBlockedParents = !hasWorkReadyVisitors;
+    const abandonment = this.scheduling.inspectAbandonmentImpact(
+      expandBlockedParents,
+    );
+    if (abandonment !== null && abandonment.pendingExpansions.length > 0) {
+      for (const ref of abandonment.pendingExpansions) {
+        this.expansionQueue.push(ref);
+      }
       return 'PROGRESSED';
     }
     const deferredRefs = this.getUnsettledWorkRefs();
@@ -518,7 +527,16 @@ export class TraversalKernel<
         (!hasMissing ||
           (!this.isDiscoveryComplete() &&
             (abandonment === null ||
-              this.scheduling.couldDeferredWorkExposeDiscovery(deferredRefs))))
+              this.scheduling.couldDeferredWorkExposeDiscovery(deferredRefs, {
+                expandBlockedParents,
+                maySupplyChildHints:
+                  this.options.hasChildHintsListTransformer ||
+                  hasWorkReadyVisitors,
+                hasCompletionReadyVisitors: Boolean(
+                  this.options.visitorMetadata.ON_SUBGRAPH_COMPLETION_READY
+                    ?.length,
+                ),
+              }))))
       )
         return this.halt('awaitingSettlement');
       if (!hasMissing && abandonment?.allResidualBlocked)
@@ -1356,8 +1374,7 @@ export class TraversalKernel<
     let chainState: unknown;
     for (const command of commands) {
       if (
-        (this.options.discoveryTiming === 'completeBeforeAnyVisitor' ||
-          this.discoveryOnlyExpansions.has(runtime.state.ref)) &&
+        this.options.discoveryTiming === 'completeBeforeAnyVisitor' &&
         (command.commandName ===
           TraversalVisitorCommandName.SKIP_PENDING_CHILD_DISCOVERY_OF_CURRENT_VERTEX ||
           command.commandName ===
@@ -2213,11 +2230,21 @@ export class TraversalKernel<
     return owner;
   }
 
+  private takeQueuedExpansion(): InternalVertexRef<T | R> | undefined {
+    if (this.expansionQueue.length === 0) return undefined;
+    const ref = this.expansionQueue[this.expansionQueueHead++];
+    if (this.expansionQueueHead === this.expansionQueue.length) {
+      this.expansionQueue.length = 0;
+      this.expansionQueueHead = 0;
+    }
+    return ref;
+  }
+
   private admitExpansion(): boolean {
     const ref =
       this.scheduling.takeDiscoveryExpansion() ??
       this.scheduling.takeSeededExpansion() ??
-      this.expansionQueue.shift();
+      this.takeQueuedExpansion();
     if (
       ref === undefined ||
       !this.options.container.liveResolvedGraphView.has(ref)
@@ -2351,7 +2378,6 @@ export class TraversalKernel<
     ) ?? []) {
       this.invalidateOwner(owner);
     }
-    for (const ref of refs) this.discoveryOnlyExpansions.delete(ref);
     for (const [id, frame] of this.frames) {
       if (refs.has(frame.ref)) {
         this.invalidateOwner(frame.owner);

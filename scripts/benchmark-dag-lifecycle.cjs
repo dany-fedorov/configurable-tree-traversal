@@ -531,7 +531,7 @@ async function main(args) {
           warmupsPerCase: 1,
           timingNotes: {
             explanations:
-              'Individual calls run before the batch on the same capture. The batch can reuse cached endpoint facts and includes creation of its unmet-edge index.',
+              'Individual calls run before the batch on the same capture. The batch can reuse the effective index and satisfaction decisions created by the individual calls.',
             ranking:
               'Transitive dependent-query baseline and weighted topology query are timed separately. Correctness comparisons are outside timed regions.',
           },

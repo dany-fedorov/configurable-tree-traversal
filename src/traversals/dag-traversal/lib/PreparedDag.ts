@@ -73,15 +73,22 @@ export type AsyncDagExternalWorkSessionOptions<VertexId> =
   };
 
 export type DagWeightedWorkChainQuery<VertexId> = Readonly<{
-  /** Evaluated once per live vertex in declaration order. */
+  /** Supplies a finite, nonnegative work weight once per live vertex in declaration order. */
   weightOf: (vertexId: VertexId) => number;
+  /** Follows constraints from waiter to prerequisite or in the reverse direction. */
   direction: 'prerequisites' | 'dependents';
 }>;
 
 export type DagWeightedWorkChainResult<VertexId> = Readonly<{
+  /** Lists the longest-chain weight for each live starting vertex in declaration order. */
   totalWeightByVertexId: ReadonlyMap<VertexId, number>;
-  /** Returns a detached path that starts at W(vertexId), or null for a non-live ID. */
-  getChainFrom(vertexId: VertexId): readonly DagMilestone<VertexId>[] | null;
+  /**
+   * Returns a detached longest chain in traversal order, starting at the given vertex's
+   * work completion, or null for a non-live ID. Takes time proportional to the returned chain.
+   */
+  getChainFromOrNull(
+    startingVertexId: VertexId,
+  ): readonly DagMilestone<VertexId>[] | null;
 }>;
 
 /** An in-memory validated topology; data and identities remain shallow caller values. */
@@ -95,6 +102,11 @@ export interface ValidatedReusableDagTopology<Data, VertexId = unknown> {
   readonly definition: DagDefinition<Data, VertexId>;
   readonly rootWorkToWorkPrerequisitePolicy: 'honor' | 'ignore';
   readonly structuralPrerequisiteInheritance: 'unionWithStructuralAncestors' | undefined;
+  /**
+   * Computes longest chains through the effective milestone constraints, evaluating
+   * the supplied weight callback after validating the options. Takes time linear
+   * in live vertices and effective constraints, plus the cost of the callback.
+   */
   queryLongestWeightedWorkChains(
     options: DagWeightedWorkChainQuery<VertexId>,
   ): DagWeightedWorkChainResult<VertexId>;

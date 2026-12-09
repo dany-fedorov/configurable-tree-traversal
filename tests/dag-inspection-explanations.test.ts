@@ -1,5 +1,6 @@
 import { inspectInternalDagState } from './internal-runner-fixtures';
 import { makeDagInspection } from '../src/traversals/dag-traversal/lib/DagInspection';
+import * as milestoneQuery from '../src/core/graph/queryMilestones';
 import {
   type VertexDataAndChildHintTypes,
   type DagMilestoneConstraint,
@@ -10,6 +11,41 @@ import {
   materializeMultiEntryDagInputFromRecordCatalog,
   captureDagMilestoneSnapshot,
 } from '../src';
+
+test('explanations and navigation construct one effective milestone index per snapshot', () => {
+  const runner = new DagTraversalBuilder({
+    ...materializeMultiEntryDagInputFromRecordCatalog([{ id: 'a' }], {
+      selectVertexId: (record) => record.id,
+    }),
+    workCompletionPolicy: 'requireExternalWorkSettlement',
+  }).createIndependentRunnerFromCurrentOptions();
+  runner.discoverValidateAndFreezeTopology();
+  const buildIndex = jest.spyOn(milestoneQuery, 'makeMilestoneQuery');
+  try {
+    const snapshot = captureDagMilestoneSnapshot(runner);
+    const target = {
+      vertexId: 'a',
+      milestone: 'subgraphCompletion',
+    } as const;
+    const expectedWork = { vertexId: 'a', milestone: 'workCompletion' };
+    expect(snapshot.explainMilestone(target)).toMatchObject({
+      blockers: expect.arrayContaining([
+        expect.objectContaining({ prerequisiteMilestone: expectedWork }),
+      ]),
+    });
+    expect(snapshot.explainMilestones([target])).toHaveLength(1);
+    expect(
+      snapshot.queryEffectivePrerequisiteMilestonesOf(target).reachedMilestones,
+    ).toEqual([expectedWork]);
+    expect(buildIndex).toHaveBeenCalledTimes(1);
+    expect(
+      snapshot.queryOriginalPrerequisiteMilestonesOf(target).reachedMilestones,
+    ).toEqual([expectedWork]);
+    expect(buildIndex).toHaveBeenCalledTimes(2);
+  } finally {
+    buildIndex.mockRestore();
+  }
+});
 
 for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
   test(`${Constructor.name} explains seeded W separately from child-blocked C and stops at satisfied edges`, async () => {

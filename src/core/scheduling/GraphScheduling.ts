@@ -142,8 +142,11 @@ export class GraphScheduling<
   }
 
   /** Trace unsatisfied W/C dependents; original edges remain available for validation. */
-  inspectAbandonmentImpact() {
-    if (!this.hasAbandonedWork()) return null;
+  private traceAbandonedWork(
+    abandonedRefs: Iterable<
+      InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>
+    >,
+  ) {
     type Work = VertexWork<InputVertexTypes | RewrittenVertexTypes>;
     const blockedWork = new Set<Work>();
     const blockedCompletion = new Set<Work>();
@@ -165,14 +168,12 @@ export class GraphScheduling<
       visited.add(work);
       queue.push({ work, milestone });
     };
-    for (const ref of this.abandonedWork) add(ref, 'workCompletion');
+    for (const ref of abandonedRefs) add(ref, 'workCompletion');
     for (let index = 0; index < queue.length; index += 1) {
       const { work, milestone } = queue[index]!;
       const id = this.container.liveResolvedGraphView.requireVertexId(work.ref);
       const isWork = milestone === 'workCompletion';
       if (isWork) {
-        if (work.expansion === 'unprepared')
-          return { kind: 'expand' as const, ref: work.ref };
         add(work.ref, 'subgraphCompletion');
       } else {
         for (const parent of this.container.liveResolvedGraphView.getParentsOf(
@@ -190,8 +191,24 @@ export class GraphScheduling<
           add(dependent, 'workCompletion');
       }
     }
+    return { blockedWork, blockedCompletion };
+  }
+
+  inspectAbandonmentImpact(expandBlockedParents: boolean) {
+    if (!this.hasAbandonedWork()) return null;
+    const { blockedWork, blockedCompletion } = this.traceAbandonedWork(
+      this.abandonedWork,
+    );
+    const pendingExpansions: InternalVertexRef<
+      InputVertexTypes | RewrittenVertexTypes
+    >[] = [];
+    if (expandBlockedParents) {
+      for (const work of blockedWork) {
+        if (work.expansion === 'unprepared') pendingExpansions.push(work.ref);
+      }
+    }
     return {
-      kind: 'drained' as const,
+      pendingExpansions,
       allResidualBlocked: Array.from(this.work.values()).every(
         (work) =>
           (work.initialCommitted || blockedWork.has(work)) &&
@@ -200,11 +217,16 @@ export class GraphScheduling<
     };
   }
 
-  /** Could successful settlement make a still-unexpanded parent runnable? */
+  /** Could settling a ticket reveal more topology, directly or through later work? */
   couldDeferredWorkExposeDiscovery(
     deferredRefs: readonly InternalVertexRef<
       InputVertexTypes | RewrittenVertexTypes
     >[],
+    options: {
+      expandBlockedParents: boolean;
+      maySupplyChildHints: boolean;
+      hasCompletionReadyVisitors: boolean;
+    },
   ): boolean {
     type Ref = InternalVertexRef<InputVertexTypes | RewrittenVertexTypes>;
     type Milestone = 'workCompletion' | 'subgraphCompletion';
@@ -213,6 +235,8 @@ export class GraphScheduling<
     );
     const remainingWorkWaits = new Map<Ref, number>();
     const remainingCompletionWaits = new Map<Ref, number>();
+    const discoverable = new Set<Ref>();
+    const possibleAbandonments: Ref[] = [];
     for (const work of this.work.values()) {
       if (!work.initialCommitted && !this.isWorkAbandoned(work.ref)) {
         remainingWorkWaits.set(
@@ -220,13 +244,22 @@ export class GraphScheduling<
           work.unmet.size + work.unmetComplete.size,
         );
       }
-      if (!work.completionCommitted && work.expansion === 'closed') {
+      if (
+        work.expansion !== 'closed' &&
+        (options.maySupplyChildHints ||
+          work.ref.getReferencedValue().hasChildDiscoveryHints())
+      ) {
+        discoverable.add(work.ref);
+      }
+      if (!work.completionCommitted) {
         remainingCompletionWaits.set(
           work.ref,
           work.remainingChildren + Number(!work.initialCommitted),
         );
       }
     }
+
+    if (discoverable.size === 0) return false;
 
     const account = (ref: Ref, milestone: Milestone) => {
       const remaining =
@@ -243,13 +276,22 @@ export class GraphScheduling<
       const { ref, milestone } = queue[index]!;
       const vertex = this.getVertex(ref);
       if (milestone === 'workCompletion') {
-        if (this.getWork(ref).expansion !== 'closed') return true;
+        if (discoverable.has(ref)) return true;
+        possibleAbandonments.push(ref);
         account(ref, 'subgraphCompletion');
         for (const dependent of this.reverseDependencies.get(vertex.vertexId) ??
           []) {
           account(dependent, 'workCompletion');
         }
       } else {
+        if (
+          options.hasCompletionReadyVisitors &&
+          ref !== this.container.syntheticRootRef
+        ) {
+          // A newly admitted completion visitor can delete vertices that
+          // still block expansion elsewhere in the graph.
+          return true;
+        }
         for (const { parentRef } of vertex.incoming) {
           account(parentRef, 'subgraphCompletion');
         }
@@ -258,6 +300,14 @@ export class GraphScheduling<
         ) ?? []) {
           account(dependent, 'workCompletion');
         }
+      }
+    }
+    if (options.expandBlockedParents) {
+      // Without work-ready visitors, existing tickets imply the external
+      // settlement policy. Every newly reachable work chain can issue one too.
+      const { blockedWork } = this.traceAbandonedWork(possibleAbandonments);
+      for (const { ref } of blockedWork) {
+        if (discoverable.has(ref)) return true;
       }
     }
     return false;
