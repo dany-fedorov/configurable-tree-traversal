@@ -3,6 +3,7 @@ import {
   validateAndPrepareDagDefinition,
   type DagDefinition,
   type DagMilestone,
+  type DagWeightedWorkChainQuery,
 } from '../src';
 
 type Direction = 'prerequisites' | 'dependents';
@@ -103,14 +104,14 @@ test.each<Direction>(['prerequisites', 'dependents'])(
     });
     expect(calls).toEqual([...weights.keys()]);
     expect([...result.totalWeightByVertexId.keys()]).toEqual(calls);
-    expect(result.getChainFrom('omitted')).toBeNull();
+    expect(result.getChainFromOrNull('omitted')).toBeNull();
     expect(result.totalWeightByVertexId.has('omitted')).toBe(false);
     for (const id of weights.keys()) {
       const [best] = paths(`W:${id}`).sort((a, b) => score(b) - score(a));
       expect(result.totalWeightByVertexId.get(id)).toBe(score(best!));
       expect(
         result
-          .getChainFrom(id)!
+          .getChainFromOrNull(id)!
           .map(
             ({ vertexId, milestone }) =>
               `${milestone === 'workCompletion' ? 'W' : 'C'}:${vertexId}`,
@@ -159,15 +160,15 @@ test('zero-weight paths continue in stable order using arbitrary live IDs and de
       { vertexId: childId, milestone: 'subgraphCompletion' },
       { vertexId: id, milestone: 'subgraphCompletion' },
     ];
-    const first = result.getChainFrom(childId)!;
+    const first = result.getChainFromOrNull(childId)!;
     expect(first).toEqual(expected);
     expect(first[2]!.vertexId).toBe(id);
     first[0]!.vertexId = 47;
     (first as DagMilestone<Id>[]).pop();
-    expect(result.getChainFrom(childId)).toEqual(expected);
+    expect(result.getChainFromOrNull(childId)).toEqual(expected);
   }
   (result.totalWeightByVertexId as Map<Id, number>).clear();
-  expect(result.getChainFrom(id)).toEqual([
+  expect(result.getChainFromOrNull(id)).toEqual([
     { vertexId: id, milestone: 'workCompletion' },
     { vertexId: id, milestone: 'subgraphCompletion' },
   ]);
@@ -177,7 +178,7 @@ test('zero-weight paths continue in stable order using arbitrary live IDs and de
       weightOf: () => 0,
     }).totalWeightByVertexId.size,
   ).toBe(4);
-  expect(result.getChainFrom(42)).toBeNull();
+  expect(result.getChainFromOrNull(42)).toBeNull();
 });
 
 test('retains the source work policy when taking the actual root edges', () => {
@@ -209,7 +210,7 @@ test('retains the source work policy when taking the actual root edges', () => {
     direction: 'prerequisites',
     weightOf: () => 1,
   });
-  expect(chains.getChainFrom('root')).toEqual([
+  expect(chains.getChainFromOrNull('root')).toEqual([
     { vertexId: 'root', milestone: 'workCompletion' },
   ]);
 });
@@ -261,8 +262,40 @@ test('an empty topology has no weighted paths and invokes no callback', () => {
   });
   expect(weightOf).not.toHaveBeenCalled();
   expect(result.totalWeightByVertexId.size).toBe(0);
-  expect(result.getChainFrom(undefined)).toBeNull();
+  expect(result.getChainFromOrNull(undefined)).toBeNull();
 });
+
+test.each([false, true])(
+  'rejects malformed weighted query configuration before weighting vertices (empty: %s)',
+  (empty) => {
+    const topology = prepared<string>({
+      vertexDeclarations: empty ? [] : [declaration('live')],
+      entry: empty ? { kind: 'empty' } : { kind: 'root', vertexId: 'live' },
+      omittedVertexIds: [],
+    });
+    const weightOf = jest.fn(() => 1);
+    const malformedOptions = [
+      { direction: 'dependent', weightOf },
+      { direction: undefined, weightOf },
+      { weightOf },
+      { direction: 'prerequisites', weightOf: 'one' },
+      { direction: 'prerequisites' },
+      { direction: 'prerequisites', weightOf, unsupported: true },
+      [{ direction: 'prerequisites', weightOf }],
+      'prerequisites',
+      null,
+      undefined,
+    ];
+    for (const options of malformedOptions) {
+      expect(() =>
+        topology.queryLongestWeightedWorkChains(
+          options as DagWeightedWorkChainQuery<string>,
+        ),
+      ).toThrow(TypeError);
+      expect(weightOf).not.toHaveBeenCalled();
+    }
+  },
+);
 
 test('stable adjacency resolves ties after adding the starting work weight', () => {
   const topology = prepared({
@@ -284,7 +317,7 @@ test('stable adjacency resolves ties after adding the starting work weight', () 
     weightOf: (id) => weights.get(id)!,
   });
   expect(chains.totalWeightByVertexId.get('start')).toBe(1e20);
-  expect(chains.getChainFrom('start')?.map(({ vertexId }) => vertexId)).toEqual(
+  expect(chains.getChainFromOrNull('start')?.map(({ vertexId }) => vertexId)).toEqual(
     ['start', 'first'],
   );
 });

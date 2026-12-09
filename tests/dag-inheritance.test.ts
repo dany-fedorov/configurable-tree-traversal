@@ -145,32 +145,38 @@ test('detects an inherited self-loop', () => {
   });
 });
 
-test('root W ignore stays in force when revising entry closure', () => {
-  const root = declaration('root', ['child'], ['child']);
-  const result = validateAndPrepareDagDefinition(
-    {
-      entry: { kind: 'root', vertexId: 'root' },
-      omittedVertexIds: [],
-      vertexDeclarations: [root, declaration('child')],
-    },
-    { ...inheritance, rootWorkToWorkPrerequisitePolicy: 'ignore' },
-  );
-  if (result.kind !== 'valid') throw new Error('Expected valid topology');
-  expect(result.validatedTopology.definition.vertexDeclarations[0]).toEqual(
-    root,
-  );
-  expect(
-    applyDagDefinitionRevisionBatch(result.validatedTopology, [
+test.each([false, true])(
+  'root W ignore stays in force when revising entry closure (inheritance=%p)',
+  (inherits) => {
+    const root = declaration('root', ['child'], ['child']);
+    const result = validateAndPrepareDagDefinition(
       {
-        kind: 'replaceVertexDeclaration',
-        vertexDeclaration: declaration('root', [], ['child']),
+        entry: { kind: 'root', vertexId: 'root' },
+        omittedVertexIds: [],
+        vertexDeclarations: [root, declaration('child')],
       },
-    ]),
-  ).toEqual({
-    kind: 'invalid',
-    issues: [{ kind: 'outsideEntryDiscoveryClosure', vertexIds: ['child'] }],
-  });
-});
+      {
+        ...(inherits ? inheritance : {}),
+        rootWorkToWorkPrerequisitePolicy: 'ignore',
+      },
+    );
+    if (result.kind !== 'valid') throw new Error('Expected valid topology');
+    expect(result.validatedTopology.definition.vertexDeclarations[0]).toEqual(
+      root,
+    );
+    expect(
+      applyDagDefinitionRevisionBatch(result.validatedTopology, [
+        {
+          kind: 'replaceVertexDeclaration',
+          vertexDeclaration: declaration('root', [], ['child']),
+        },
+      ]),
+    ).toEqual({
+      kind: 'invalid',
+      issues: [{ kind: 'outsideEntryDiscoveryClosure', vertexIds: ['child'] }],
+    });
+  },
+);
 
 test('async discovery keeps the shared child unadmitted until the late parent link closes', async () => {
   const source = graphAdapter({
@@ -630,35 +636,40 @@ test.each([
   },
 );
 
-test('the hidden entry holder neither appears nor participates in inheritance', () => {
-  const topology = discoverValidateAndCaptureDag<TestGraph, string>({
-    ...inheritance,
-    sourceRootIsHiddenEntryHolder: true,
-    rootWorkToWorkPrerequisitePolicy: 'ignore',
-    dagDiscoverySource: graphAdapter({
-      root: { children: ['entry', 'base'], dependencies: ['private'] },
-      entry: { children: ['child'], dependencies: ['base'] },
-      child: { children: [], dependencies: [] },
-      base: { children: [], dependencies: [] },
-    }),
-  });
-  if (topology.kind !== 'valid') throw new Error('Expected valid forest');
-  const runner =
-    topology.validatedTopology.createIndependentRunnerFromValidatedTopology();
-  const snapshot = captureDagMilestoneSnapshot(runner);
-  expect(
-    snapshot.queryEffectivePrerequisiteMilestonesOf(work('child'))
-      .effectiveMilestoneConstraints,
-  ).toEqual([
-    {
-      waitingMilestone: work('child'),
-      prerequisiteMilestone: work('base'),
-      reason: 'workDependency',
-      declaredByVertexIds: ['entry'],
-    },
-  ]);
-  expect(snapshot.explainMilestone(work('root')).kind).toBe('unresolved');
-});
+test.each(['ignore', 'honor'] as const)(
+  'the hidden entry holder does not participate in inheritance (root policy=%s)',
+  (rootPolicy) => {
+    const topology = discoverValidateAndCaptureDag<TestGraph, string>({
+      ...inheritance,
+      sourceRootIsHiddenEntryHolder: true,
+      rootWorkToWorkPrerequisitePolicy: rootPolicy,
+      dagDiscoverySource: graphAdapter({
+        root: { children: ['entry', 'base'], dependencies: ['private'] },
+        entry: { children: ['child'], dependencies: ['base'] },
+        child: { children: [], dependencies: [] },
+        base: { children: [], dependencies: [] },
+      }),
+    });
+    if (topology.kind !== 'valid') throw new Error('Expected valid forest');
+    const runner =
+      topology.validatedTopology.createIndependentRunnerFromValidatedTopology();
+    const snapshot = captureDagMilestoneSnapshot(runner);
+    expect(
+      snapshot.queryEffectivePrerequisiteMilestonesOf(work('child'))
+        .effectiveMilestoneConstraints,
+    ).toEqual([
+      {
+        waitingMilestone: work('child'),
+        prerequisiteMilestone: work('base'),
+        reason: 'workDependency',
+        declaredByVertexIds: ['entry'],
+      },
+    ]);
+    expect(snapshot.explainMilestone(work('root')).kind).toBe('unresolved');
+    runner.runUntilSuspendedOrTerminal();
+    expect(runner.getTraversalLifecycleStatus()).toBe('FINISHED');
+  },
+);
 
 test('legacy root ignore does not read the root W declaration getter', () => {
   const source = graphAdapter({

@@ -107,10 +107,12 @@ for (const async of [false, true]) {
               const builder = new AsyncDagTraversalBuilder<G, G, string>(
                 options,
               );
-              builder.registerVisitorForPhase(
-                DagVisitorPhase.ON_WORK_READY,
-                visit,
-              );
+              if (discoveryTiming === 'completeBeforeAnyVisitor') {
+                builder.registerVisitorForPhase(
+                  DagVisitorPhase.ON_WORK_READY,
+                  visit,
+                );
+              }
               builder.registerVisitorForPhase(
                 DagVisitorPhase.ON_SUBGRAPH_COMPLETION_READY,
                 complete,
@@ -121,10 +123,12 @@ for (const async of [false, true]) {
             })()
           : (() => {
               const builder = new DagTraversalBuilder<G, G, string>(options);
-              builder.registerVisitorForPhase(
-                DagVisitorPhase.ON_WORK_READY,
-                visit,
-              );
+              if (discoveryTiming === 'completeBeforeAnyVisitor') {
+                builder.registerVisitorForPhase(
+                  DagVisitorPhase.ON_WORK_READY,
+                  visit,
+                );
+              }
               builder.registerVisitorForPhase(
                 DagVisitorPhase.ON_SUBGRAPH_COMPLETION_READY,
                 complete,
@@ -137,12 +141,12 @@ for (const async of [false, true]) {
         if (!seedAbandonment) {
           const abandoned = initial.find((ticket) => ticket.vertexId === 'a')!;
           expect(() =>
-            session.acceptWorkAbandoned({ ...abandoned } as typeof abandoned),
+            session.acceptAbandonedWork({ ...abandoned } as typeof abandoned),
           ).toThrow(TypeError);
-          expect(session.acceptWorkAbandoned(abandoned)).toEqual({
+          expect(session.acceptAbandonedWork(abandoned)).toEqual({
             kind: 'accepted',
           });
-          expect(session.acceptWorkAbandoned(abandoned)).toEqual({
+          expect(session.acceptAbandonedWork(abandoned)).toEqual({
             kind: 'alreadyAccepted',
           });
           expect(() => session.acceptCompletedWork(abandoned)).toThrow(
@@ -164,7 +168,9 @@ for (const async of [false, true]) {
         expect(await session.runUntilWorkBoundary()).toEqual(boundary);
         expect(session.getTraversalStopReason()).toBe('blockedByAbandonedWork');
         expect(visits.sort()).toEqual(
-          seedAbandonment
+          discoveryTiming === 'incrementalDuringTraversal'
+            ? []
+            : seedAbandonment
             ? ['d', 'e', 'independent']
             : ['a', 'd', 'e', 'independent'],
         );
@@ -260,9 +266,10 @@ for (const async of [false, true]) {
         ...catalog(['a', 't', 'p', 'b'], {
           a: {},
           t: {},
-          p: { work: ['t'], children: hasEndpoint ? ['x'] : [] },
+          p: { work: ['t'], children: hasEndpoint ? ['x'] : ['other'] },
           b: { work: ['x'] },
           x: {},
+          other: {},
         }),
         resolvePrerequisiteByVertexId: (id: string) => {
           lookups.push(id);
@@ -302,10 +309,109 @@ for (const async of [false, true]) {
         expect(
           session
             .captureProgressSnapshot()
-            .workAwaitingSettlement.map((work) => work.vertexId),
-        ).toEqual(['p']);
+            .workAwaitingSettlement.map((work) => work.vertexId)
+            .sort(),
+        ).toEqual(['other', 'p']);
       }
       expect(lookups).toEqual(['x']);
+    },
+  );
+
+  test.each(['W', 'C', 'future ticket'] as const)(
+    `${label} preserves a ticket whose abandonment can reveal a missing endpoint through %s`,
+    async (path) => {
+      const direct = path !== 'future ticket';
+      const source = catalog(direct ? ['a', 't', 'p'] : ['a', 't', 'm', 'p'], {
+        a: {},
+        t: {},
+        m: { work: ['t'] },
+        p: {
+          work: path === 'C' ? ['x'] : [direct ? 't' : 'm', 'x'],
+          ...(path === 'C' ? { completion: ['t'] } : {}),
+          children: ['x'],
+        },
+        x: {},
+      });
+      const session = settlementSession(async, {
+        dagDiscoverySource: {
+          ...source,
+          resolvePrerequisiteByVertexId: () => ({ kind: 'missing' as const }),
+        },
+        acceptedAbandonedWorkVertexIds: new Set(['a']),
+      });
+      let ticket = tickets(await session.runUntilWorkBoundary());
+      expect(ticket.map(({ vertexId }) => vertexId)).toEqual(['t']);
+      if (!direct) {
+        session.acceptCompletedWork(ticket[0]!);
+        ticket = tickets(await session.runUntilWorkBoundary());
+        expect(ticket.map(({ vertexId }) => vertexId)).toEqual(['m']);
+      }
+      session.acceptAbandonedWork(ticket[0]!);
+      const opened = tickets(await session.runUntilWorkBoundary());
+      expect(opened.map(({ vertexId }) => vertexId)).toEqual(['x']);
+      session.acceptCompletedWork(opened[0]!);
+      expect(await session.runUntilWorkBoundary()).toEqual({
+        kind: 'blockedByAbandonedWork',
+      });
+    },
+  );
+
+  test(`${label} discovers several causally blocked parents in source order`, async () => {
+    const parents = Array.from({ length: 12 }, (_, index) => `parent-${index}`);
+    const children = parents.map((parent) => `${parent}-child`);
+    const source = catalog(['abandoned', ...parents], {
+      abandoned: {},
+      ...Object.fromEntries(
+        parents.map((parent, index) => [
+          parent,
+          { work: ['abandoned'], children: [children[index]!] },
+        ]),
+      ),
+      ...Object.fromEntries(children.map((child) => [child, {}])),
+    });
+    const discover = jest.spyOn(source, 'resolveChildVertexFromHint');
+    const session = settlementSession(async, {
+      dagDiscoverySource: source,
+      acceptedAbandonedWorkVertexIds: new Set(['abandoned']),
+    });
+    const opened = tickets(await session.runUntilWorkBoundary());
+    expect(opened.map(({ vertexId }) => vertexId)).toEqual(children);
+    expect(discover.mock.calls.map(([hint]) => hint)).toEqual([
+      'abandoned',
+      ...parents,
+      ...children,
+    ]);
+    for (const ticket of opened) session.acceptCompletedWork(ticket);
+    expect(await session.runUntilWorkBoundary()).toEqual({
+      kind: 'blockedByAbandonedWork',
+    });
+  });
+
+  test.each([false, true])(
+    `${label} preserves undiscovered child hints behind a registered work-ready visitor, filter=%p`,
+    async (filtered) => {
+      const Builder = async ? AsyncDagTraversalBuilder : DagTraversalBuilder;
+      const source = catalog(['a', 'p'], {
+        a: {},
+        p: { work: ['a'], children: ['child'] },
+        child: {},
+      });
+      const discover = jest.spyOn(source, 'resolveChildVertexFromHint');
+      const builder = new Builder<G, G, string>({
+        ...workOptions,
+        dagDiscoverySource: source,
+        acceptedAbandonedWorkVertexIds: new Set(['a']),
+      });
+      const visit = jest.fn();
+      builder.registerVisitorForPhase(DagVisitorPhase.ON_WORK_READY, visit);
+      const runner = builder.createIndependentRunnerFromCurrentOptions();
+      await runner.runUntilSuspendedOrTerminal(
+        filtered ? { admittedVisitorCallbackPhases: { include: [] } } : {},
+      );
+      expect(runner.getTraversalStopReason()).toBe('blockedByAbandonedWork');
+      expect(runner.captureProgressSnapshot().discovery.complete).toBe(false);
+      expect(discover.mock.calls.map(([hint]) => hint)).toEqual(['a', 'p']);
+      expect(visit).not.toHaveBeenCalled();
     },
   );
 
@@ -623,7 +729,7 @@ test('async abandoned seed respects ownership and drains an admitted callback be
   expect(await running).toEqual({ kind: 'paused' });
   const available = tickets(await session.runUntilWorkBoundary());
   expect(available.map((ticket) => ticket.vertexId)).toEqual(['t']);
-  session.acceptWorkAbandoned(available[0]!);
+  session.acceptAbandonedWork(available[0]!);
   expect(await session.runUntilWorkBoundary()).toEqual({
     kind: 'blockedByAbandonedWork',
   });
@@ -639,7 +745,7 @@ test.each([false, true])(
       }),
     });
     const a = tickets(await session.runUntilWorkBoundary())[0]!;
-    session.acceptWorkAbandoned(a);
+    session.acceptAbandonedWork(a);
     await expect(async () =>
       session.runUntilWorkBoundary(),
     ).rejects.toBeInstanceOf(DagTraversalStallError);
@@ -650,7 +756,7 @@ test.each([false, true])(
   },
 );
 
-test('incremental discovery freezes a lazily expanded parent when deletion later unblocks its work', () => {
+test('incremental discovery lets a work-ready visitor prune hints after deletion unblocks its work', () => {
   const visitedTransforms: string[] = [];
   const builder = new DagTraversalBuilder<G, G, string>({
     ...workOptions,
@@ -704,17 +810,94 @@ test('incremental discovery freezes a lazily expanded parent when deletion later
   const second = tickets(session.runUntilWorkBoundary());
   const a = second.find((ticket) => ticket.vertexId === 'a')!;
   const slow = second.find((ticket) => ticket.vertexId === 'slow')!;
-  session.acceptWorkAbandoned(a);
+  session.acceptAbandonedWork(a);
   expect(
     tickets(session.runUntilWorkBoundary())
       .map((ticket) => ticket.vertexId)
       .sort(),
-  ).toEqual(['d', 'slow']);
-  expect(visitedTransforms.filter((hint) => hint === 'd')).toEqual(['d']);
+  ).toEqual(['slow']);
+  expect(visitedTransforms).not.toContain('d');
   session.acceptCompletedWork(slow);
-  expect(() => session.runUntilWorkBoundary()).toThrow(/after eager discovery/);
-  expect(visitedTransforms.filter((hint) => hint === 'd')).toEqual(['d']);
+  const b = tickets(session.runUntilWorkBoundary());
+  expect(b.map((ticket) => ticket.vertexId)).toEqual(['b']);
+  session.acceptCompletedWork(b[0]!);
+  expect(session.runUntilWorkBoundary()).toEqual({ kind: 'finished' });
+  expect(visitedTransforms).not.toContain('d');
 });
+
+test.each(['work readiness', 'completion readiness'] as const)(
+  'settling a ticket can reopen discovery through deletion at %s',
+  (deletionPhase) => {
+    const deleteAtWork = deletionPhase === 'work readiness';
+    const builder = new DagTraversalBuilder<G, G, string>({
+      ...workOptions,
+      dagDiscoverySource: {
+        ...catalog(['p', 'a', 'b', 'q', 'slow', 'c'], {
+          p: { children: ['a'] },
+          a: { work: ['q'] },
+          b: { completion: ['p'], children: ['pruned'] },
+          q: deleteAtWork ? { work: ['slow'] } : { children: ['slow'] },
+          slow: {},
+          c: { work: ['x'] },
+          x: {},
+          pruned: {},
+        }),
+        resolvePrerequisiteByVertexId: () => ({ kind: 'missing' as const }),
+      },
+      acceptedCompletedWorkVertexIds: new Set(['p']),
+      ...(deleteAtWork ? { acceptedAbandonedWorkVertexIds: new Set(['a']) } : {}),
+    });
+    const deleteQ = (vertex: { getVertexData(): string }) =>
+      vertex.getVertexData() === 'q'
+        ? {
+            commands: [
+              {
+                commandName:
+                  TraversalVisitorCommandName.DELETE_DAG_VERTEX_WITH_DEPENDENTS_AND_ORPHANED_DESCENDANTS as const,
+              },
+            ],
+          }
+        : undefined;
+    builder.registerVisitorForPhase(DagVisitorPhase.ON_WORK_READY, (vertex) =>
+      vertex.getVertexData() === 'b'
+        ? {
+            commands: [
+              {
+                commandName:
+                  TraversalVisitorCommandName.REPLACE_CURRENT_VERTEX_CHILD_HINTS,
+                commandArguments: { replacementChildHints: ['x'] },
+              },
+            ],
+          }
+        : undefined,
+    );
+    builder.registerVisitorForPhase(
+      deleteAtWork
+        ? DagVisitorPhase.ON_WORK_READY
+        : DagVisitorPhase.ON_SUBGRAPH_COMPLETION_READY,
+      deleteQ,
+    );
+    const session = bindDagExternalWorkSession(
+      builder.createIndependentRunnerFromCurrentOptions(),
+    );
+    if (!deleteAtWork) {
+      const first = tickets(session.runUntilWorkBoundary());
+      session.acceptCompletedWork(first.find(({ vertexId }) => vertexId === 'q')!);
+      const next = tickets(session.runUntilWorkBoundary());
+      session.acceptAbandonedWork(next.find(({ vertexId }) => vertexId === 'a')!);
+    }
+    const remaining = tickets(session.runUntilWorkBoundary());
+    expect(remaining.map(({ vertexId }) => vertexId)).toEqual(['slow']);
+    session.acceptCompletedWork(remaining[0]!);
+    const opened = tickets(session.runUntilWorkBoundary());
+    expect(opened.map(({ vertexId }) => vertexId)).toEqual(['b', 'x']);
+    for (const ticket of opened) session.acceptCompletedWork(ticket);
+    const final = tickets(session.runUntilWorkBoundary());
+    expect(final.map(({ vertexId }) => vertexId)).toEqual(['c']);
+    session.acceptCompletedWork(final[0]!);
+    expect(session.runUntilWorkBoundary()).toEqual({ kind: 'finished' });
+  },
+);
 
 for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
   test(`${Constructor.name} abandons a filtered work chain without emitting committed events`, async () => {
@@ -784,7 +967,7 @@ test('abandonment exposes a definitive cache miss even with a ticket that cannot
       ...catalog(['a', 't', 'p'], {
         a: { work: ['t'] },
         t: {},
-        p: { work: ['t', 'missing'], children: ['unused'] },
+        p: { work: ['missing'], children: ['unused'] },
         unused: {},
       }),
       resolvePrerequisiteByVertexId: onLookup,
@@ -806,6 +989,84 @@ test('abandonment exposes a definitive cache miss even with a ticket that cannot
     progress.invalidDependencyTopologyDiagnostics
       ?.unresolvedPrerequisiteVertexIds,
   ).toEqual(['missing']);
+});
+
+test.each([
+  'empty hints',
+  'work-ready visitor',
+  'unreachable completion visitor',
+] as const)(
+  'abandoning a related ticket cannot hide a definitive cache miss with %s',
+  (restriction) => {
+    const emptyHints = restriction === 'empty hints';
+    const completionBlocked = restriction === 'unreachable completion visitor';
+    const builder = new DagTraversalBuilder<G, G, string>({
+      ...workOptions,
+      dagDiscoverySource: catalog(['a', 't', 'p'], {
+        a: {},
+        t: completionBlocked ? { children: ['a'] } : {},
+        p: {
+          work: completionBlocked ? ['x'] : ['t', 'x'],
+          children: emptyHints ? [] : ['x'],
+        },
+        x: {},
+      }),
+      acceptedAbandonedWorkVertexIds: new Set(['a']),
+    });
+    const visit = jest.fn();
+    builder.registerVisitorForPhase(
+      restriction === 'work-ready visitor'
+        ? DagVisitorPhase.ON_WORK_READY
+        : DagVisitorPhase.ON_SUBGRAPH_COMPLETION_READY,
+      visit,
+    );
+    const session = bindDagExternalWorkSession(
+      builder.createIndependentRunnerFromCurrentOptions(),
+    );
+    expect(() => session.runUntilWorkBoundary()).toThrow(DagTraversalStallError);
+    expect(visit.mock.calls.map(([vertex]) => vertex.getVertexData())).toEqual(
+      restriction === 'work-ready visitor' ? ['t'] : [],
+    );
+    const progress = session.captureProgressSnapshot();
+    expect(
+      progress.workAwaitingSettlement.map(({ vertexId }) => vertexId),
+    ).toEqual(['t']);
+    expect(
+      progress.invalidDependencyTopologyDiagnostics?.unresolvedPrerequisiteVertexIds,
+    ).toEqual(['x']);
+  },
+);
+
+test('a hint transformer can discover a missing endpoint after a ticket is abandoned', () => {
+  let supplyEndpoint = false;
+  const builder = new DagTraversalBuilder<G, G, string>({
+    ...workOptions,
+    dagDiscoverySource: catalog(['a', 't', 'p'], {
+      a: {},
+      t: {},
+      p: { work: ['t', 'x'] },
+      x: {},
+    }),
+    acceptedAbandonedWorkVertexIds: new Set(['a']),
+    transformChildHintsBeforeResolution: (hints) => {
+      if (!supplyEndpoint) return hints.slice();
+      supplyEndpoint = false;
+      return ['x'];
+    },
+  });
+  const session = bindDagExternalWorkSession(
+    builder.createIndependentRunnerFromCurrentOptions(),
+  );
+  const initial = tickets(session.runUntilWorkBoundary());
+  expect(initial.map(({ vertexId }) => vertexId)).toEqual(['t']);
+  supplyEndpoint = true;
+  session.acceptAbandonedWork(initial[0]!);
+  const opened = tickets(session.runUntilWorkBoundary());
+  expect(opened.map(({ vertexId }) => vertexId)).toEqual(['x']);
+  session.acceptCompletedWork(opened[0]!);
+  expect(session.runUntilWorkBoundary()).toEqual({
+    kind: 'blockedByAbandonedWork',
+  });
 });
 
 test('outstanding tickets can expose a cache miss through a structural C join', async () => {

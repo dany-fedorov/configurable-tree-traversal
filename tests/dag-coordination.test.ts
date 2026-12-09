@@ -61,6 +61,19 @@ for (const async of [false, true]) {
           ).createIndependentRunnerFromCurrentOptions(),
         );
 
+  test(`${label} accepts abandoned work with a ticket`, async () => {
+    const coordinator = create();
+    const ticket = frontier(await coordinator.runUntilWorkBoundary())[0]!;
+    expect(coordinator.acceptAbandonedWork(ticket)).toEqual({
+      kind: 'accepted',
+    });
+    expect(await coordinator.runUntilWorkBoundary()).toEqual({
+      kind: 'blockedByAbandonedWork',
+    });
+    expect(Reflect.has(coordinator, 'acceptWorkAbandoned')).toBe(false);
+    expect(ticket.vertexId).toBe('a');
+  });
+
   test(`${label} observes work and accepts repeated completions without advancing it`, async () => {
     const coordinator = create();
     expect(

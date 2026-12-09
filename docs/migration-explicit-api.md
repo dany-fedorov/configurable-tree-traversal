@@ -14,6 +14,12 @@ When adopting abandonment, handle `workAbandoned` in exhaustive switches over DA
 
 Manually constructed `DagTraversalStallDiagnostics` records now include `milestoneCycleWitnesses` and `effectiveMilestoneConstraints`. The `DagTraversalStallError` constructor supplies defaults when those fields are absent from its input.
 
+### DAG coordination and revision updates
+
+Use `session.acceptAbandonedWork(ticket)` and `weightedChains.getChainFromOrNull(vertexId)` in place of the earlier checkout names `acceptWorkAbandoned` and `getChainFrom`. The path lookup returns `null` for an absent live vertex.
+
+Revisions retain the prepared topology’s `rootWorkToWorkPrerequisitePolicy`. When it is `'ignore'`, a root work prerequisite does not put its endpoint in the entry discovery closure. If a revision leaves a vertex reachable only through that ignored prerequisite, the revision returns `outsideEntryDiscoveryClosure`. Keep a structural entry or another effective dependency to retain that vertex.
+
 ### Updating an earlier explicit-API checkout
 
 These names also changed during development of 0.13. Apply the same replacements to async counterparts. Registration consistently uses `registerVisitorFor…`, `appendVisitorGroupFor…`, and `replaceVisitorDefinitionsFor…` across all eight builders; the suffix is `Phase` for tree/DAG and `ObservationKind` for walking.

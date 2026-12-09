@@ -109,7 +109,7 @@ for (let tick = 0; ; tick++) {
     // facts only after checking the current attempt and its result.
     if (vertexId === 'review') {
       abandoned.add(vertexId);
-      session.acceptWorkAbandoned(ticket);
+      session.acceptAbandonedWork(ticket);
     } else {
       completed.add(vertexId);
       session.acceptCompletedWork(ticket);

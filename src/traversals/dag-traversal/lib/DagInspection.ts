@@ -7,6 +7,7 @@ import { makeMilestoneQuery } from '@core/graph/queryMilestones';
 import type { DagVertexProgress, DagWorkState } from './DagProgress';
 
 export type DagMilestoneQueryOptions = {
+  /** Include every reachable milestone in breadth-first order. Defaults to direct neighbors. */
   readonly includeTransitiveMilestones?: boolean;
 };
 
@@ -33,7 +34,7 @@ type CompletionTarget<VertexId> = {
   milestone: 'subgraphCompletion';
 };
 
-/** Original unmet constraints followed by terminal scheduler facts in BFS order. */
+/** Effective unmet constraints followed by terminal scheduler facts in BFS order. */
 export type DagMilestoneBlocker<VertexId = unknown> =
   | (DagMilestoneConstraint<VertexId> & {
       kind: 'unmetMilestoneConstraint';
@@ -80,26 +81,32 @@ export type DagMilestoneExplanation<VertexId = unknown> =
       discoveryComplete: boolean;
     }>;
 
-/** Detached original constraints, independent of subsequent runner progress. */
+/** Captured milestone constraints and progress facts, independent of subsequent runner progress. */
 export interface DagMilestoneSnapshot<VertexId = unknown> {
+  /** Explains the target using captured progress and reachable unmet effective constraints. */
   explainMilestone(
     targetMilestone: DagMilestone<VertexId>,
   ): DagMilestoneExplanation<VertexId>;
+  /** Explains each target in input order and preserves duplicates as detached results. */
   explainMilestones(
     targetMilestones: readonly DagMilestone<VertexId>[],
   ): readonly DagMilestoneExplanation<VertexId>[];
+  /** Follows original constraints from the target toward prerequisites. */
   queryOriginalPrerequisiteMilestonesOf(
     targetMilestone: DagMilestone<VertexId>,
     options?: DagMilestoneQueryOptions,
   ): DagMilestoneQueryResult<VertexId>;
+  /** Follows original constraints from the target toward dependents. */
   queryOriginalDependentMilestonesOf(
     targetMilestone: DagMilestone<VertexId>,
     options?: DagMilestoneQueryOptions,
   ): DagMilestoneQueryResult<VertexId>;
+  /** Follows effective constraints from the target toward prerequisites. */
   queryEffectivePrerequisiteMilestonesOf(
     targetMilestone: DagMilestone<VertexId>,
     options?: DagMilestoneQueryOptions,
   ): DagEffectiveMilestoneQueryResult<VertexId>;
+  /** Follows effective constraints from the target toward dependents. */
   queryEffectiveDependentMilestonesOf(
     targetMilestone: DagMilestone<VertexId>,
     options?: DagMilestoneQueryOptions,
@@ -170,9 +177,13 @@ export function makeDagInspection<VertexId>(
         progress.unmetSubgraphCompletionMilestoneVertexIds.slice(),
     };
   };
-  const walk = makeMilestoneQuery(snapshot.effectiveEdges);
-  let walkAuthored: typeof walk | undefined;
-  let walkEffective: typeof walk | undefined;
+  type Index = ReturnType<typeof makeMilestoneQuery<VertexId>>;
+  type Walk = Index['walk'];
+  let authoredIndex: Index | undefined;
+  let effectiveIndex: Index | undefined;
+  let walkUnmet: Walk | undefined;
+  const getEffectiveIndex = () =>
+    (effectiveIndex ??= makeMilestoneQuery(snapshot.effectiveEdges));
   const isUnmetConstraint = (edge: DagMilestoneConstraint<VertexId>) => {
     const waiter = status(edge.waitingMilestone);
     return (
@@ -183,10 +194,8 @@ export function makeDagInspection<VertexId>(
       ) && !milestoneSatisfied(edge.prerequisiteMilestone)
     );
   };
-  let walkUnmet: typeof walk | undefined;
   const explainMilestone = (
     input: DagMilestone<VertexId>,
-    sharedWalk?: typeof walk,
   ): DagMilestoneExplanation<VertexId> => {
     const targetMilestone = {
       vertexId: input.vertexId,
@@ -213,10 +222,8 @@ export function makeDagInspection<VertexId>(
     const blockers: DagMilestoneBlocker<VertexId>[] = [];
     if (!isSatisfied) {
       // Start unsatisfied and admit only unmet endpoints: satisfied nodes never enter the queue.
-      const reachable =
-        sharedWalk === undefined
-          ? walk(targetMilestone, 'prerequisites', true, isUnmetConstraint)
-          : sharedWalk(targetMilestone, 'prerequisites', true);
+      walkUnmet ??= getEffectiveIndex().filteredBy(isUnmetConstraint);
+      const reachable = walkUnmet(targetMilestone, 'prerequisites', true);
       const blockedWork = new Set<VertexId>();
       for (const edge of reachable.edges) {
         blockers.push({
@@ -285,7 +292,7 @@ export function makeDagInspection<VertexId>(
   const query = (
     input: DagMilestone<VertexId>,
     direction: 'prerequisites' | 'dependents',
-    queryWalk: typeof walk,
+    queryWalk: Walk,
     options: DagMilestoneQueryOptions = {},
   ) => {
     const targetMilestone = {
@@ -305,8 +312,13 @@ export function makeDagInspection<VertexId>(
     direction: 'prerequisites' | 'dependents',
     options?: DagMilestoneQueryOptions,
   ): DagMilestoneQueryResult<VertexId> => {
-    walkAuthored ??= makeMilestoneQuery(snapshot.edges);
-    const { milestones, edges } = query(target, direction, walkAuthored, options);
+    authoredIndex ??= makeMilestoneQuery(snapshot.edges);
+    const { milestones, edges } = query(
+      target,
+      direction,
+      authoredIndex.walk,
+      options,
+    );
     return {
       reachedMilestones: milestones,
       originalMilestoneConstraints: edges,
@@ -318,8 +330,12 @@ export function makeDagInspection<VertexId>(
     direction: 'prerequisites' | 'dependents',
     options?: DagMilestoneQueryOptions,
   ): DagEffectiveMilestoneQueryResult<VertexId> => {
-    walkEffective ??= makeMilestoneQuery(snapshot.effectiveEdges);
-    const { milestones, edges } = query(target, direction, walkEffective, options);
+    const { milestones, edges } = query(
+      target,
+      direction,
+      getEffectiveIndex().walk,
+      options,
+    );
     return {
       reachedMilestones: milestones,
       effectiveMilestoneConstraints: edges,
@@ -327,14 +343,8 @@ export function makeDagInspection<VertexId>(
     };
   };
   return {
-    explainMilestone: (target) => explainMilestone(target),
-    explainMilestones: (targets) => {
-      if (targets.length === 0) return [];
-      walkUnmet ??= makeMilestoneQuery(
-        snapshot.effectiveEdges.filter(isUnmetConstraint),
-      );
-      return targets.map((target) => explainMilestone(target, walkUnmet));
-    },
+    explainMilestone,
+    explainMilestones: (targets) => targets.map(explainMilestone),
     queryOriginalPrerequisiteMilestonesOf: (targetMilestone, options) =>
       original(targetMilestone, 'prerequisites', options),
     queryOriginalDependentMilestonesOf: (targetMilestone, options) =>

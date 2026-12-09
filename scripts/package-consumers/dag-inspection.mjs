@@ -94,14 +94,24 @@ for (const library of [esm, cjs]) {
     direction: 'dependents',
   });
   assert.equal(chains.totalWeightByVertexId.get('build'), 5);
+  assert.equal(chains.getChainFromOrNull('missing'), null);
+  assert.throws(
+    () =>
+      validatedTopology.queryLongestWeightedWorkChains({
+        weightOf: () =>
+          assert.fail('Invalid direction reached the weight callback'),
+        direction: 'dependant',
+      }),
+    TypeError,
+  );
   assert.deepEqual(
-    chains.getChainFrom('build').map(({ vertexId }) => vertexId),
+    chains.getChainFromOrNull('build').map(({ vertexId }) => vertexId),
     ['build', 'ship', 'ship'],
   );
   const session = await validatedTopology.createAsyncExternalWorkSession();
   const { kind, workSettlementTickets } = await session.runUntilWorkBoundary();
   assert.equal(kind, 'awaitingSettlement');
-  assert.deepEqual(session.acceptWorkAbandoned(workSettlementTickets[0]), {
+  assert.deepEqual(session.acceptAbandonedWork(workSettlementTickets[0]), {
     kind: 'accepted',
   });
   assert.deepEqual(await session.runUntilWorkBoundary(), {

@@ -39,31 +39,35 @@ export type DagSettlementReceipt =
 
 export interface DagExternalWorkSessionControl<VertexId = unknown>
   extends TraversalExecutionState<TreeOrDagExecutionSnapshot<DagVisitorPhase>> {
+  /** Accepts completed work for the ticket’s vertex and commits W. */
   acceptCompletedWork(
     ticket: DagWorkSettlementTicket<VertexId>,
   ): DagSettlementReceipt;
-  /** Settle this ticket while leaving the vertex’s W and C milestones unsatisfied. */
-  acceptWorkAbandoned(
+  /** Accepts abandoned work for the ticket’s vertex, leaving W and C unsatisfied. */
+  acceptAbandonedWork(
     ticket: DagWorkSettlementTicket<VertexId>,
   ): DagSettlementReceipt;
-  /** Fatal for the whole traversal; keep retryable work deferred instead. */
+  /** Fails the traversal with the supplied error for this ticket. */
   failTraversal(
     ticket: DagWorkSettlementTicket<VertexId>,
     error: unknown,
   ): DagSettlementReceipt;
-  /** Capture dependency explanations without advancing the coordinated runner. */
+  /** Captures dependency facts for reuse without advancing the runner. */
   captureMilestoneSnapshot(): DagMilestoneSnapshot<VertexId>;
+  /** Captures detached work, completion, and settlement progress. */
   captureProgressSnapshot(): DagProgressSnapshot<VertexId>;
   requestPauseAfterAdmittedCallbacksDrain(): boolean;
 }
 
 export interface DagExternalWorkSession<VertexId = unknown>
   extends DagExternalWorkSessionControl<VertexId> {
+  /** Advances to settlement, abandonment blockage, pause, or completion. */
   runUntilWorkBoundary(): DagExternalWorkRunBoundary<VertexId>;
 }
 
 export interface AsyncDagExternalWorkSession<VertexId = unknown>
   extends DagExternalWorkSessionControl<VertexId> {
+  /** Advances asynchronously to the next work boundary. */
   runUntilWorkBoundary(): Promise<DagExternalWorkRunBoundary<VertexId>>;
 }
 
@@ -123,7 +127,7 @@ function makeCoordination<VertexId>(
   return {
     acceptCompletedWork: (ticket: DagWorkSettlementTicket<VertexId>) =>
       settleDeferredWork(ticket, { kind: 'workCompleted' }),
-    acceptWorkAbandoned: (ticket: DagWorkSettlementTicket<VertexId>) =>
+    acceptAbandonedWork: (ticket: DagWorkSettlementTicket<VertexId>) =>
       settleDeferredWork(ticket, { kind: 'workAbandoned' }),
     failTraversal,
     getTraversalLifecycleStatus: () => runner.getTraversalLifecycleStatus(),

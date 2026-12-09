@@ -1,6 +1,6 @@
 import { createVertexIdLabeler } from '@core/graph/identity';
 
-/** A vertex milestone in the original declared dependency constraints. */
+/** A vertex work or subgraph completion milestone. */
 export type DagMilestone<VertexId = unknown> = {
   vertexId: VertexId;
   milestone: 'workCompletion' | 'subgraphCompletion';

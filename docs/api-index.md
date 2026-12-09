@@ -478,8 +478,8 @@ runUntilWorkBoundary(): Promise<DagExternalWorkRunBoundary<VertexId>>;
 
 | Member | Type |
 | --- | --- |
+| `acceptAbandonedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `acceptCompletedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
-| `acceptWorkAbandoned` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
 | `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
@@ -1867,8 +1867,8 @@ runUntilWorkBoundary(): DagExternalWorkRunBoundary<VertexId>;
 
 | Member | Type |
 | --- | --- |
+| `acceptAbandonedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `acceptCompletedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
-| `acceptWorkAbandoned` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
 | `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
@@ -1892,7 +1892,7 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 ```ts
 export interface DagExternalWorkSessionControl<VertexId = unknown> extends TraversalExecutionState<TreeOrDagExecutionSnapshot<DagVisitorPhase>> {
 acceptCompletedWork(ticket: DagWorkSettlementTicket<VertexId>): DagSettlementReceipt;
-acceptWorkAbandoned(ticket: DagWorkSettlementTicket<VertexId>): DagSettlementReceipt;
+acceptAbandonedWork(ticket: DagWorkSettlementTicket<VertexId>): DagSettlementReceipt;
 failTraversal(ticket: DagWorkSettlementTicket<VertexId>, error: unknown): DagSettlementReceipt;
 captureMilestoneSnapshot(): DagMilestoneSnapshot<VertexId>;
 captureProgressSnapshot(): DagProgressSnapshot<VertexId>;
@@ -1905,8 +1905,8 @@ requestPauseAfterAdmittedCallbacksDrain(): boolean;
 
 | Member | Type |
 | --- | --- |
+| `acceptAbandonedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `acceptCompletedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
-| `acceptWorkAbandoned` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
 | `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
@@ -2173,6 +2173,7 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 
 ```ts
 export type DagMilestoneQueryOptions = {
+    /** Include every reachable milestone in breadth-first order. Defaults to direct neighbors. */
     readonly includeTransitiveMilestones?: boolean;
 };
 ```
@@ -3174,8 +3175,9 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 
 ```ts
 export type DagWeightedWorkChainQuery<VertexId> = Readonly<{
-    /** Evaluated once per live vertex in declaration order. */
+    /** Supplies a finite, nonnegative work weight once per live vertex in declaration order. */
     weightOf: (vertexId: VertexId) => number;
+    /** Follows constraints from waiter to prerequisite or in the reverse direction. */
     direction: 'prerequisites' | 'dependents';
 }>;
 ```
@@ -3200,9 +3202,13 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 
 ```ts
 export type DagWeightedWorkChainResult<VertexId> = Readonly<{
+    /** Lists the longest-chain weight for each live starting vertex in declaration order. */
     totalWeightByVertexId: ReadonlyMap<VertexId, number>;
-    /** Returns a detached path that starts at W(vertexId), or null for a non-live ID. */
-    getChainFrom(vertexId: VertexId): readonly DagMilestone<VertexId>[] | null;
+    /**
+     * Returns a detached longest chain in traversal order, starting at the given vertex's
+     * work completion, or null for a non-live ID. Takes time proportional to the returned chain.
+     */
+    getChainFromOrNull(startingVertexId: VertexId): readonly DagMilestone<VertexId>[] | null;
 }>;
 ```
 
@@ -3211,7 +3217,7 @@ export type DagWeightedWorkChainResult<VertexId> = Readonly<{
 
 | Member | Type |
 | --- | --- |
-| `getChainFrom` | <code>(vertexId: VertexId) =&gt; readonly DagMilestone&lt;VertexId&gt;[] &#124; null</code> |
+| `getChainFromOrNull` | <code>(startingVertexId: VertexId) =&gt; readonly DagMilestone&lt;VertexId&gt;[] &#124; null</code> |
 | `totalWeightByVertexId` | <code>ReadonlyMap&lt;VertexId, number&gt;</code> |
 
 </details>
@@ -6296,7 +6302,7 @@ createAsyncExternalWorkSession(options?: AsyncDagExternalWorkSessionOptions<Vert
 | `createIndependentRunnerFromValidatedTopology` | <code>(options?: ValidatedDagTopologyRunnerOptions&lt;Data, VertexId&gt; &#124; undefined) =&gt; DagTraversalRunner&lt;VertexDataAndChildHintTypes&lt;Data, VertexId&gt;, VertexDataAndChildHintTypes&lt;Data, VertexId&gt;, VertexId&gt;</code> |
 | `definition` | <code>DagDefinition&lt;Data, VertexId&gt;</code> |
 | `liveVertexSummaries` | <code>readonly Readonly&lt;{ vertexId: VertexId; data: Data; liveStructuralChildVertexIds: readonly VertexId[]; workWaitsForWorkOf: readonly VertexId[]; workWaitsForSubgraphCompletionOf: readonly VertexId[]; }&gt;[]</code> |
-| `queryLongestWeightedWorkChains` | <code>(options: Readonly&lt;{ weightOf: (vertexId: VertexId) =&gt; number; direction: "prerequisites" &#124; "dependents"; }&gt;) =&gt; Readonly&lt;{ totalWeightByVertexId: ReadonlyMap&lt;VertexId, number&gt;; getChainFrom(vertexId: VertexId): readonly DagMilestone&lt;VertexId&gt;[] &#124; null; }&gt;</code> |
+| `queryLongestWeightedWorkChains` | <code>(options: Readonly&lt;{ weightOf: (vertexId: VertexId) =&gt; number; direction: "prerequisites" &#124; "dependents"; }&gt;) =&gt; Readonly&lt;{ totalWeightByVertexId: ReadonlyMap&lt;VertexId, number&gt;; getChainFromOrNull(startingVertexId: VertexId): readonly DagMilestone&lt;VertexId&gt;[] &#124; null; }&gt;</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore"</code> |
 | `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 

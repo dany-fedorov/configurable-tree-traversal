@@ -143,12 +143,12 @@ if (topology.kind === 'valid') {
   });
   const boundary = session.runUntilWorkBoundary();
   if (boundary.kind === 'awaitingSettlement') {
-    const receipt: dag.DagSettlementReceipt = session.acceptWorkAbandoned(
+    const receipt: dag.DagSettlementReceipt = session.acceptAbandonedWork(
       boundary.workSettlementTickets[0]!,
     );
     void receipt;
   }
-  void result.getChainFrom('review');
+  void result.getChainFromOrNull('review');
 } else {
   for (const issue of topology.issues) {
     if (issue.kind !== 'milestoneDependencyStall') continue;

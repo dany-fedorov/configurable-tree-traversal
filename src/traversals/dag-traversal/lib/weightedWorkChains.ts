@@ -110,8 +110,8 @@ export function queryWeightedWorkChains<VertexId>(
     calculateWeightedWorkChains(constraints, options);
   return {
     totalWeightByVertexId,
-    getChainFrom(vertexId) {
-      let milestone = workByVertexId.get(vertexId);
+    getChainFromOrNull(startingVertexId) {
+      let milestone = workByVertexId.get(startingVertexId);
       if (milestone === undefined) return null;
       const chain: DagMilestone<VertexId>[] = [];
       while (milestone !== undefined) {
