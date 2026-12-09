@@ -102,11 +102,23 @@ export function applyDagDefinitionRevisionBatch<Data, VertexId = unknown>(
         throw new TypeError('Unknown DAG revision operation kind');
     }
   }
-  const result = validateAndPrepareDagDefinition({
-    vertexDeclarations: [...vertexDeclarations.values()],
-    omittedVertexIds,
-    entry,
-  });
+  const result = validateAndPrepareDagDefinition(
+    {
+      vertexDeclarations: [...vertexDeclarations.values()],
+      omittedVertexIds,
+      entry,
+    },
+    {
+      rootWorkToWorkPrerequisitePolicy:
+        prepared.rootWorkToWorkPrerequisitePolicy,
+      ...(prepared.structuralPrerequisiteInheritance === undefined
+        ? {}
+        : {
+            structuralPrerequisiteInheritance:
+              prepared.structuralPrerequisiteInheritance,
+          }),
+    },
+  );
   return result.kind === 'invalid'
     ? result
     : {

@@ -59,7 +59,10 @@ export function captureDagDefinition<
         vertexId: vertex.vertexId,
         data: vertex.vertex.getVertexData(),
         childDiscoverySlots: captureSlots(ref),
-        workWaitsForWorkOf: vertex.workWaitsForWorkOf,
+        workWaitsForWorkOf: root !== null && internalRef(ref) === internalRef(root)
+          ? (container.ignoredRootWorkPrerequisites as readonly VertexId[] | undefined) ??
+            vertex.workWaitsForWorkOf
+          : vertex.workWaitsForWorkOf,
         workWaitsForSubgraphCompletionOf:
           vertex.workWaitsForSubgraphCompletionOf ?? [],
       };

@@ -30,9 +30,26 @@ function check(error: unknown) {
     ],
     unresolvedPrerequisiteVertexIds: ['unknown'],
     milestoneCycleVertexIdComponents: [['A', 'B'], ['D']],
+    milestoneCycleWitnesses: [
+      {
+        milestones: ['A', 'B', 'A'].map((vertexId) => ({
+          vertexId,
+          milestone: 'workCompletion',
+        })),
+        reasons: ['workDependency', 'workDependency'],
+      },
+      {
+        milestones: ['D', 'D'].map((vertexId) => ({
+          vertexId,
+          milestone: 'workCompletion',
+        })),
+        reasons: ['workDependency'],
+      },
+    ],
     nonCyclePrerequisiteBlockedVertexIds: ['C'],
     incompleteVertexIdsWithoutUnmetPrerequisites: ['root'],
     originalMilestoneConstraints: expect.any(Array),
+      effectiveMilestoneConstraints: expect.any(Array),
   });
 }
 
@@ -80,9 +97,11 @@ test('reports a missing prerequisite separately from its blocked vertex', () => 
       ],
       unresolvedPrerequisiteVertexIds: ['absent'],
       milestoneCycleVertexIdComponents: [],
+      milestoneCycleWitnesses: [],
       nonCyclePrerequisiteBlockedVertexIds: ['task'],
       incompleteVertexIdsWithoutUnmetPrerequisites: ['root'],
       originalMilestoneConstraints: expect.any(Array),
+      effectiveMilestoneConstraints: expect.any(Array),
     });
   }
 });

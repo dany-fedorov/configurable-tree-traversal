@@ -16,6 +16,7 @@ export { DagTraversalStallError } from './errors/DagTraversalStallError';
 export type {
   DagMilestone,
   DagMilestoneConstraint,
+  DagMilestoneCycleWitness,
   DagTraversalStallDiagnostics,
 } from './errors/DagTraversalStallError';
 export type { TraversalExecutionSnapshot } from './ExecutionInspection';

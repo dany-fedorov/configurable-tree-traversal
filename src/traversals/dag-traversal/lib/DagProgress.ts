@@ -7,12 +7,14 @@ export type DagWorkAwaitingSettlement<VertexId = unknown> = Readonly<{
 }>;
 export type DagSettlementOutcome =
   | { kind: 'workCompleted'; ok?: never; error?: never }
+  | { kind: 'workAbandoned'; ok?: never; error?: never }
   | { kind: 'traversalFailed'; error: unknown; ok?: never };
 export type DagWorkState =
   | 'waitingForPrerequisiteMilestones'
   | 'readyForWorkVisitorAdmission'
   | 'workVisitorChainAdmitted'
   | 'workCompletionDeferred'
+  | 'workAbandoned'
   | 'workCompletionCommitted';
 export type DagVertexProgress<VertexId = unknown> = Readonly<{
   vertexId: VertexId;
@@ -46,5 +48,6 @@ export type DagProgressSnapshot<VertexId = unknown> = Readonly<{
   workCompletionCommittedVertexIds: readonly VertexId[];
   subgraphCompletionCommittedVertexIds: readonly VertexId[];
   unmatchedCompletedWorkSeedVertexIds: readonly VertexId[];
+  unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[];
   invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics<VertexId> | null;
 }>;

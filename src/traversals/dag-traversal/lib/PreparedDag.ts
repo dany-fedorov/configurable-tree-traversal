@@ -1,3 +1,4 @@
+import type { DagMilestone } from '@core/errors/DagTraversalStallError';
 import type { VertexDataAndChildHintTypes } from '@core/TreeTypeParameters';
 import type {
   AsyncDagExternalWorkSession,
@@ -23,6 +24,7 @@ type OwnedOptions = {
   sourceRootIsHiddenEntryHolder?: never;
   discoveryTiming?: never;
   rootWorkToWorkPrerequisitePolicy?: never;
+  structuralPrerequisiteInheritance?: never;
   undeclaredWorkToWorkPrerequisitePolicy?: never;
   transformChildHintsBeforeResolution?: never;
   traversalRunnerInternalObjects?: never;
@@ -36,6 +38,7 @@ export type ValidatedDagTopologyRunnerOptions<Data, VertexId> = Pick<
   >,
   | 'visitors'
   | 'acceptedCompletedWorkVertexIds'
+  | 'acceptedAbandonedWorkVertexIds'
   | 'workCompletionPolicy'
   | 'retainDiscoveredGraphBeforeVisitorCommands'
 > &
@@ -49,6 +52,7 @@ export type ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId> = Pick<
   >,
   | 'visitors'
   | 'acceptedCompletedWorkVertexIds'
+  | 'acceptedAbandonedWorkVertexIds'
   | 'workCompletionPolicy'
   | 'retainDiscoveredGraphBeforeVisitorCommands'
   | 'maxConcurrentCallbackInvocations'
@@ -57,6 +61,7 @@ export type ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId> = Pick<
 
 export type DagExternalWorkSessionOptions<VertexId> = OwnedOptions & {
   acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId>;
+  acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId>;
   visitors?: never;
   workCompletionPolicy?: never;
   retainDiscoveredGraphBeforeVisitorCommands?: never;
@@ -67,6 +72,18 @@ export type AsyncDagExternalWorkSessionOptions<VertexId> =
     maxConcurrentCallbackInvocations?: number;
   };
 
+export type DagWeightedWorkChainQuery<VertexId> = Readonly<{
+  /** Evaluated once per live vertex in declaration order. */
+  weightOf: (vertexId: VertexId) => number;
+  direction: 'prerequisites' | 'dependents';
+}>;
+
+export type DagWeightedWorkChainResult<VertexId> = Readonly<{
+  totalWeightByVertexId: ReadonlyMap<VertexId, number>;
+  /** Returns a detached path that starts at W(vertexId), or null for a non-live ID. */
+  getChainFrom(vertexId: VertexId): readonly DagMilestone<VertexId>[] | null;
+}>;
+
 /** An in-memory validated topology; data and identities remain shallow caller values. */
 export interface ValidatedReusableDagTopology<Data, VertexId = unknown> {
   /** Frozen projection of retained vertices and children, excluding omissions; not a live view or round-trip definition. */
@@ -76,6 +93,11 @@ export interface ValidatedReusableDagTopology<Data, VertexId = unknown> {
   >[];
   /** Faithful ordered entry, slots, omissions, and W/C declarations for reconstruction or revision. */
   readonly definition: DagDefinition<Data, VertexId>;
+  readonly rootWorkToWorkPrerequisitePolicy: 'honor' | 'ignore';
+  readonly structuralPrerequisiteInheritance: 'unionWithStructuralAncestors' | undefined;
+  queryLongestWeightedWorkChains(
+    options: DagWeightedWorkChainQuery<VertexId>,
+  ): DagWeightedWorkChainResult<VertexId>;
   createIndependentRunnerFromValidatedTopology(
     options?: ValidatedDagTopologyRunnerOptions<Data, VertexId>,
   ): DagTraversalRunner<

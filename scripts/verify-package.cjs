@@ -325,7 +325,7 @@ try {
     import { Vertex as CoreVertex } from 'configurable-tree-traversal/core';
 
     const stall: import('configurable-tree-traversal').DagTraversalStallDiagnostics = {
-      blockedVertexPrerequisiteReports: [], unresolvedPrerequisiteVertexIds: [], milestoneCycleVertexIdComponents: [], originalMilestoneConstraints: [], nonCyclePrerequisiteBlockedVertexIds: [], incompleteVertexIdsWithoutUnmetPrerequisites: [],
+      blockedVertexPrerequisiteReports: [], unresolvedPrerequisiteVertexIds: [], milestoneCycleVertexIdComponents: [], milestoneCycleWitnesses: [], originalMilestoneConstraints: [], effectiveMilestoneConstraints: [], nonCyclePrerequisiteBlockedVertexIds: [], incompleteVertexIdsWithoutUnmetPrerequisites: [],
     };
     const typedStall: import('configurable-tree-traversal/traversals/dag-traversal').DagTraversalStallError = new core.DagTraversalStallError(stall);
     const milestone: import('configurable-tree-traversal').DagMilestone<'root'> = { vertexId: 'root', milestone: "workCompletion" };

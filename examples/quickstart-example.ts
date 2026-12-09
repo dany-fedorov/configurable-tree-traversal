@@ -34,7 +34,9 @@ while (true) {
     report('finished');
     break;
   }
-  if (boundary.kind === 'paused') throw new Error('Unexpected pause');
+  if (boundary.kind !== 'awaitingSettlement') {
+    throw new Error(`Unexpected boundary: ${boundary.kind}`);
+  }
   report(
     `ready: ${boundary.workSettlementTickets
       .map((t) => t.vertexId)

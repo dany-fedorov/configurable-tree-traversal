@@ -29,6 +29,7 @@ export type DagSchedulingOptions = {
     | 'none'
     | 'waitForDiscoveringParentWork'
     | undefined;
+  structuralPrerequisiteInheritance?: 'unionWithStructuralAncestors' | undefined;
   sourceRootIsHiddenEntryHolder?: boolean | undefined;
 };
 
@@ -68,6 +69,7 @@ type DagTraversalOptions<
   VertexId = unknown,
 > = DagSchedulingOptions & {
   acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
+  acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
   transformChildHintsBeforeResolution: ChildHintsListTransformer<SourceVertexTypes> | null;
   visitors: DagTraversalVisitors<
     SourceVertexTypes,
@@ -106,6 +108,7 @@ type DagTraversalOptionsInput<
   VertexId = unknown,
 > = DagSchedulingOptions & {
   acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
+  acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
   transformChildHintsBeforeResolution?:
     | ChildHintsListTransformer<SourceVertexTypes>
     | null
@@ -135,6 +138,7 @@ export type DagTraversalBuilderOptions<
     | {
         rootWorkToWorkPrerequisitePolicy?: never;
         undeclaredWorkToWorkPrerequisitePolicy?: never;
+        structuralPrerequisiteInheritance?: never;
       }
   );
 
@@ -161,6 +165,7 @@ export type DagTraversalBuilderOptionsPatch<
     | {
         rootWorkToWorkPrerequisitePolicy?: never;
         undeclaredWorkToWorkPrerequisitePolicy?: never;
+        structuralPrerequisiteInheritance?: never;
         treeDiscoverySource?:
           | (unknown extends VertexId
               ? TreeDiscoverySource<SourceVertexTypes, RewrittenVertexTypes>
@@ -202,8 +207,9 @@ export function mergeDagTraversalInstanceConfigs<
   const capturedInput = captureDagConfigPatch(input, sources);
   assertTraversalFields(capturedInput, Object.values(DagVisitorPhase));
   assertDagWorkCompletion(capturedInput.workCompletionPolicy);
+  const mergedOptions = { ...base, ...definedOptions(capturedInput) };
   assertDagDependencyPolicies(
-    capturedInput,
+    mergedOptions,
     sources.dagDiscoverySource !== undefined ||
       base.dagDiscoverySource !== undefined,
     input,
@@ -213,8 +219,7 @@ export function mergeDagTraversalInstanceConfigs<
     ...definedOptions(capturedInput.visitors ?? {}),
   };
   return {
-    ...base,
-    ...definedOptions(capturedInput),
+    ...mergedOptions,
     visitors: {
       [DagVisitorPhase.ON_WORK_READY]: normalizeVisitorDefinitions(
         visitors[DagVisitorPhase.ON_WORK_READY],
@@ -252,9 +257,18 @@ export function assertDagDependencyPolicies(
   if (
     !graphSource &&
     ('rootWorkToWorkPrerequisitePolicy' in originalInput ||
-      'undeclaredWorkToWorkPrerequisitePolicy' in originalInput)
+      'undeclaredWorkToWorkPrerequisitePolicy' in originalInput ||
+      'structuralPrerequisiteInheritance' in originalInput)
   ) {
     throw new TypeError('Dependency policies require a graph discovery source');
+  }
+  if (input.structuralPrerequisiteInheritance !== undefined) {
+    if (input.structuralPrerequisiteInheritance !== 'unionWithStructuralAncestors')
+      throw new TypeError('structuralPrerequisiteInheritance must be unionWithStructuralAncestors');
+    if (input.discoveryTiming === 'incrementalDuringTraversal')
+      throw new TypeError('Structural prerequisite inheritance requires eager discovery');
+    if (input.undeclaredWorkToWorkPrerequisitePolicy === 'waitForDiscoveringParentWork')
+      throw new TypeError('Structural prerequisite inheritance conflicts with waitForDiscoveringParentWork');
   }
   if (
     input.rootWorkToWorkPrerequisitePolicy !== undefined &&

@@ -2,6 +2,7 @@ import { inspectInternalDagState } from './internal-runner-fixtures';
 import { makeDagInspection } from '../src/traversals/dag-traversal/lib/DagInspection';
 import {
   type VertexDataAndChildHintTypes,
+  type DagMilestoneConstraint,
   AsyncDagTraversalBuilder,
   DagTraversalBuilder,
   DagVisitorPhase as Order,
@@ -102,6 +103,33 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
         },
       ],
     });
+    const targets = [
+      { vertexId: 'review', milestone: 'workCompletion' },
+      { vertexId: 'bundle', milestone: 'subgraphCompletion' },
+      { vertexId: 'unknown', milestone: 'workCompletion' },
+      { vertexId: 'review', milestone: 'workCompletion' },
+    ] as const;
+    const expected = targets.map((target) => snapshot.explainMilestone(target));
+    expect(snapshot.explainMilestones([])).toEqual([]);
+    const batched = snapshot.explainMilestones(targets);
+    expect(batched).toEqual(expected);
+    expect(batched[0]).not.toBe(batched[3]);
+    if (batched[0]?.kind !== 'live' || batched[3]?.kind !== 'live')
+      throw new Error('Expected live explanations');
+    expect(batched[0].blockers[0]).not.toBe(batched[3].blockers[0]);
+    expect(batched[0].progress.unmetPrerequisiteVertexIds).not.toBe(
+      batched[3].progress.unmetPrerequisiteVertexIds,
+    );
+    const firstBlocker = batched[0].blockers[0];
+    if (firstBlocker?.kind !== 'unmetMilestoneConstraint')
+      throw new Error('Expected a constraint');
+    firstBlocker.waitingMilestone.vertexId = 'modified waiter';
+    firstBlocker.prerequisiteMilestone.vertexId = 'modified prerequisite';
+    if (firstBlocker.prerequisiteStatus.kind === 'live')
+      firstBlocker.prerequisiteStatus.milestoneSatisfied = true;
+    (batched[0].progress.unmetPrerequisiteVertexIds as string[]).splice(0);
+    expect(batched[3]).toEqual(expected[3]);
+    expect(snapshot.explainMilestones(targets)).toEqual(expected);
     const child = runner.captureProgressSnapshot().workAwaitingSettlement[0]!;
     runner.settleDeferredWork(
       child.vertexId,
@@ -238,6 +266,14 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       blockers: [],
       discoveryComplete: true,
     });
+    const omittedSnapshot = omitted.captureMilestoneSnapshot();
+    const omittedTarget = {
+      vertexId: undefined,
+      milestone: 'subgraphCompletion',
+    } as const;
+    expect(omittedSnapshot.explainMilestones([omittedTarget])).toEqual([
+      omittedSnapshot.explainMilestone(omittedTarget),
+    ]);
     const traversal = new Constructor(
       materializeMultiEntryDagInputFromRecordCatalog([{ id: 'deleted' }], {
         selectVertexId: (v) => v.id,
@@ -273,6 +309,14 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
       targetMilestone: { vertexId: 'unknown', milestone: 'workCompletion' },
       discoveryComplete: true,
     });
+    const snapshot = runner.captureMilestoneSnapshot();
+    const targets = [
+      { vertexId: 'deleted', milestone: 'workCompletion' },
+      { vertexId: 'unknown', milestone: 'subgraphCompletion' },
+    ] as const;
+    expect(snapshot.explainMilestones(targets)).toEqual(
+      targets.map((target) => snapshot.explainMilestone(target)),
+    );
   });
 }
 
@@ -463,8 +507,16 @@ for (const Constructor of [DagTraversalBuilder, AsyncDagTraversalBuilder]) {
     await expect(
       (async () => cyclic.discoverValidateAndFreezeTopology())(),
     ).rejects.toBeDefined();
+    const snapshot = cyclic.captureMilestoneSnapshot();
+    const targets = [
+      { vertexId: 'a', milestone: 'workCompletion' },
+      { vertexId: 'b', milestone: 'subgraphCompletion' },
+    ] as const;
+    expect(snapshot.explainMilestones(targets)).toEqual(
+      targets.map((target) => snapshot.explainMilestone(target)),
+    );
     expect(
-      captureDagMilestoneSnapshot(cyclic).explainMilestone({
+      snapshot.explainMilestone({
         vertexId: 'a',
         milestone: 'workCompletion',
       }),
@@ -521,6 +573,13 @@ test('captured deleted endpoints remain explicit unsatisfied constraints', () =>
     workCompletionPolicy: 'requireExternalWorkSettlement',
   }).createIndependentRunnerFromCurrentOptions();
   runner.discoverValidateAndFreezeTopology();
+  const edges: readonly DagMilestoneConstraint<string>[] = [
+    {
+      waitingMilestone: { vertexId: 'a', milestone: 'workCompletion' },
+      prerequisiteMilestone: { vertexId: 'b', milestone: 'workCompletion' },
+      reason: 'workDependency',
+    },
+  ];
   const inspection = makeDagInspection({
     state: {
       ...inspectInternalDagState(runner),
@@ -529,14 +588,9 @@ test('captured deleted endpoints remain explicit unsatisfied constraints', () =>
         { vertexId: 'b', kind: 'deleted' },
       ],
     },
-    captureProgressSnapshot: runner.captureProgressSnapshot(),
-    edges: [
-      {
-        waitingMilestone: { vertexId: 'a', milestone: 'workCompletion' },
-        prerequisiteMilestone: { vertexId: 'b', milestone: 'workCompletion' },
-        reason: 'workDependency',
-      },
-    ],
+    progressByVertexId: runner.captureProgressSnapshot().progressByVertexId,
+    edges,
+    effectiveEdges: edges,
   });
   expect(
     inspection.explainMilestone({ vertexId: 'a', milestone: 'workCompletion' }),
@@ -594,7 +648,17 @@ test('a closed vertex does not inherit global discovery incompleteness from anot
   }).createIndependentRunnerFromCurrentOptions();
   const running = runner.runUntilSuspendedOrTerminal();
   await admitted;
+  const fullProgress = jest.spyOn(runner, 'captureProgressSnapshot');
   const inspection = captureDagMilestoneSnapshot(runner);
+  expect(fullProgress).not.toHaveBeenCalled();
+  fullProgress.mockRestore();
+  const targets = [
+    { vertexId: 'leaf', milestone: 'subgraphCompletion' },
+    { vertexId: 'pending', milestone: 'workCompletion' },
+  ] as const;
+  expect(inspection.explainMilestones(targets)).toEqual(
+    targets.map((target) => inspection.explainMilestone(target)),
+  );
   expect(
     inspection.explainMilestone({
       vertexId: 'leaf',

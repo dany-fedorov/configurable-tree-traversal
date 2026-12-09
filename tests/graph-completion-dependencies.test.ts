@@ -3,7 +3,11 @@ import { Vertex } from '../src/core/Vertex';
 import { GraphStore } from '../src/core/graph/GraphStore';
 import { ResolvedGraphsContainer } from '../src/core/graph/ResolvedGraphsContainer';
 import { GraphScheduling } from '../src/core/scheduling/GraphScheduling';
-import { dependencyMilestoneCycles } from '../src/core/scheduling/dependencyMilestones';
+import {
+  buildDependencyMilestoneConstraints,
+  dependencyMilestoneCycles,
+  dependencyMilestones,
+} from '../src/core/scheduling/dependencyMilestones';
 import type {
   InternalVertexRef,
   VertexVisitSchedulingStage,
@@ -108,7 +112,9 @@ test('deleting a prerequisite cascades C dependents and tombstones later arrival
   expect(container.store.getIdState('future')).toEqual({ kind: 'deleted' });
   expect(container.liveResolvedGraphView.getChildrenOf(root)).toEqual([]);
   expect(
-    container.livePreCommandDiscoveredGraphView!.getVertexHandleByIdOrNull('join'),
+    container.livePreCommandDiscoveredGraphView!.getVertexHandleByIdOrNull(
+      'join',
+    ),
   ).not.toBeNull();
 });
 
@@ -209,15 +215,73 @@ test.each([
   },
 );
 
-test('milestone projections deduplicate equivalent W and C cycles without coercing IDs', () => {
+test('labelled constraints share a milestone record at both ends of adjacent hops', () => {
+  const parent = {};
+  const prerequisite = undefined;
+  const constraints = buildDependencyMilestoneConstraints([
+    { id: parent, work: [], complete: [prerequisite], children: [] },
+    { id: prerequisite, work: [], complete: [], children: [] },
+  ]);
+  expect(constraints.map(({ reason }) => reason)).toEqual([
+    'subgraphCompletionDependency',
+    'ownWork',
+    'ownWork',
+  ]);
+  expect(constraints[0]!.waitingMilestone).toBe(
+    constraints[1]!.prerequisiteMilestone,
+  );
+  expect(constraints[0]!.prerequisiteMilestone).toBe(
+    constraints[2]!.waitingMilestone,
+  );
+  expect(constraints[0]!.waitingMilestone.vertexId).toBe(parent);
+  expect(constraints[0]!.prerequisiteMilestone.vertexId).toBe(prerequisite);
+});
+
+test('equivalent W and C cycle projections retain both distinct witnesses', () => {
   const a = {};
   const b = undefined;
-  expect(
-    dependencyMilestoneCycles([
-      { id: a, work: [b], complete: [], children: [b] },
-      { id: b, work: [a], complete: [], children: [a] },
-    ]),
-  ).toEqual([[a, b]]);
+  // Repeated edges exercise cycle search across an already visited prerequisite.
+  const declarations = [
+    { id: a, work: [b, b], complete: [], children: [b] },
+    { id: b, work: [a], complete: [], children: [a] },
+  ];
+  expect(dependencyMilestoneCycles(declarations)).toEqual([[a, b]]);
+  expect(dependencyMilestones(declarations).witnesses).toEqual([
+    {
+      milestones: [a, b, a].map((vertexId) => ({
+        vertexId,
+        milestone: 'subgraphCompletion',
+      })),
+      reasons: ['structuralChild', 'structuralChild'],
+    },
+    {
+      milestones: [a, b, a].map((vertexId) => ({
+        vertexId,
+        milestone: 'workCompletion',
+      })),
+      reasons: ['workDependency', 'workDependency'],
+    },
+  ]);
+});
+
+test('an ordered 10k-hop milestone witness is constructed without recursion', () => {
+  const count = 10_000;
+  const { witnesses } = dependencyMilestones(
+    Array.from({ length: count }, (_, id) => ({
+      id,
+      work: [(id + 1) % count],
+      complete: [],
+      children: [],
+    })),
+  );
+  expect(witnesses).toHaveLength(1);
+  expect(witnesses[0]!.reasons).toEqual(Array(count).fill('workDependency'));
+  expect(witnesses[0]!.milestones).toEqual(
+    Array.from({ length: count + 1 }, (_, index) => ({
+      vertexId: index % count,
+      milestone: 'workCompletion',
+    })),
+  );
 });
 
 test('an ordinary root gated on a deleted prerequisite is tombstoned before admission', () => {
@@ -231,7 +295,7 @@ test('an ordinary root gated on a deleted prerequisite is tombstoned before admi
   expect(scheduling.takeReady()).toBeNull();
   expect(container.store.getIdState('root')).toEqual({ kind: 'deleted' });
   expect(container.liveResolvedGraphView.getRoot()).toBeNull();
-  expect(container.livePreCommandDiscoveredGraphView!.getVertexHandles()).toEqual(
-    [],
-  );
+  expect(
+    container.livePreCommandDiscoveredGraphView!.getVertexHandles(),
+  ).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { definedOptions } from '@core/assertPublicOptions';
 import { preparationIssue } from './lib/preparationIssue';
 import type { ResolvedGraphsContainer } from '@core/graph/ResolvedGraphsContainer';
 import type {
@@ -15,10 +16,12 @@ import { prepareDagSource } from './lib/prepareDagSource';
 export type DagTopologyDiscoveryOptions = {
   sourceRootIsHiddenEntryHolder?: boolean;
   rootWorkToWorkPrerequisitePolicy?: 'honor' | 'ignore';
+  structuralPrerequisiteInheritance?: 'unionWithStructuralAncestors';
   undeclaredWorkToWorkPrerequisitePolicy?: 'none' | 'waitForDiscoveringParentWork';
   treeDiscoverySource?: never;
   visitors?: never;
   acceptedCompletedWorkVertexIds?: never;
+  acceptedAbandonedWorkVertexIds?: never;
   traversalRunnerInternalObjects?: never;
   workCompletionPolicy?: never;
   discoveryTiming?: never;
@@ -52,6 +55,7 @@ const preparationFields = [
   'sourceRootIsHiddenEntryHolder',
   'rootWorkToWorkPrerequisitePolicy',
   'undeclaredWorkToWorkPrerequisitePolicy',
+  'structuralPrerequisiteInheritance',
 ];
 
 /** Discover and validate without visitors; caller source errors retain exact identity. */
@@ -95,8 +99,9 @@ export async function discoverValidateAndCaptureDagAsync<
     ...preparationFields,
     'maxConcurrentCallbackInvocations',
   ]);
+  const options = definedOptions(input);
   const captured = capturePreparedSource<SourceVertexTypes, VertexId>(
-    input.dagDiscoverySource,
+    options.dagDiscoverySource!,
     true,
   );
   const runner = new AsyncDagTraversalBuilder<
@@ -104,7 +109,7 @@ export async function discoverValidateAndCaptureDagAsync<
     SourceVertexTypes,
     VertexId
   >({
-    ...input,
+    ...options,
     dagDiscoverySource: captured.adapter,
   }).createIndependentRunnerFromCurrentOptions();
   try {
@@ -127,7 +132,8 @@ export async function discoverValidateAndCaptureDagAsync<
         VertexId
       >,
       captured.candidates,
-      input.rootWorkToWorkPrerequisitePolicy ?? 'honor',
+      options.rootWorkToWorkPrerequisitePolicy ?? 'honor',
+      options.structuralPrerequisiteInheritance,
     ),
   };
 }

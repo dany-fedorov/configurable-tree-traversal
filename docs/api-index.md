@@ -4,7 +4,7 @@
 
 These declarations describe the explicit API in CTT `0.13.0`. See [installation](../README.md#install) and the [0.12-to-0.13 migration](migration-explicit-api.md). Look up a current exported name below, then follow its owning contract and, where one exists, a runnable or related example. Public import routes are exhaustive for each symbol; declaration-module paths are not consumer imports.
 
-Generated from the supported declaration census: **272 public symbols**, **542 export bindings**, **9 runtime entry points**. Run `npm run docs:api` to regenerate; package verification rejects stale output.
+Generated from the supported declaration census: **277 public symbols**, **553 export bindings**, **9 runtime entry points**. Run `npm run docs:api` to regenerate; package verification rejects stale output.
 
 Declaration excerpts preserve overloads and public members; referenced support types can be declaration-local and are not additional importable exports. Inline declaration-relative type imports are displayed by type name. These are declaration excerpts, not standalone programs; the linked guide examples are compiled and executed against the packed package. A runnable example or executable snippet names the symbol; a related example exercises the feature that produces or consumes it without naming it. Runtime failures/defaults belong to the linked behavior contract.
 
@@ -61,7 +61,9 @@ Declaration excerpts preserve overloads and public members; referenced support t
 | [DagDefinitionChangeAspect](#symbol-DagDefinitionChangeAspect) | Type-only | [Behavior](reference.md#validated-dag-revisions) |
 | [DagDefinitionDiff](#symbol-DagDefinitionDiff) | Type-only | [Behavior](reference.md#validated-dag-revisions) |
 | [DagDefinitionIssue](#symbol-DagDefinitionIssue) | Type-only | [Behavior](reference.md#materialized-dag-definitions) |
+| [DagDefinitionPreparationOptions](#symbol-DagDefinitionPreparationOptions) | Type-only | [Behavior](reference.md#reusable-prepared-dags) |
 | [DagDiscoverySource](#symbol-DagDiscoverySource) | Type-only | [Behavior](reference.md#source-callback-contexts) |
+| [DagEffectiveMilestoneQueryResult](#symbol-DagEffectiveMilestoneQueryResult) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
 | [DagExternalWorkRunBoundary](#symbol-DagExternalWorkRunBoundary) | Type-only | [Behavior](reference.md#ticket-coordination) |
 | [DagExternalWorkSession](#symbol-DagExternalWorkSession) | Type-only | [Behavior](reference.md#ticket-coordination) |
 | [DagExternalWorkSessionControl](#symbol-DagExternalWorkSessionControl) | Type-only | [Behavior](reference.md#ticket-coordination) |
@@ -71,6 +73,7 @@ Declaration excerpts preserve overloads and public members; referenced support t
 | [DagMilestone](#symbol-DagMilestone) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
 | [DagMilestoneBlocker](#symbol-DagMilestoneBlocker) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
 | [DagMilestoneConstraint](#symbol-DagMilestoneConstraint) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
+| [DagMilestoneCycleWitness](#symbol-DagMilestoneCycleWitness) | Type-only | [Behavior](reference.md#validation-results-and-failures) |
 | [DagMilestoneExplanation](#symbol-DagMilestoneExplanation) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
 | [DagMilestoneQueryOptions](#symbol-DagMilestoneQueryOptions) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
 | [DagMilestoneQueryResult](#symbol-DagMilestoneQueryResult) | Type-only | [Behavior](reference.md#dag-dependency-queries-and-explanations) |
@@ -104,6 +107,8 @@ Declaration excerpts preserve overloads and public members; referenced support t
 | [DagVisitor](#symbol-DagVisitor) | Type-only | [Behavior](reference.md#visitors-and-commands) |
 | [DagVisitorContext](#symbol-DagVisitorContext) | Type-only | [Behavior](reference.md#visitors-and-commands) |
 | [DagVisitorPhase](#symbol-DagVisitorPhase) | Runtime value and type surface | [Behavior](reference.md#dag-traversal) |
+| [DagWeightedWorkChainQuery](#symbol-DagWeightedWorkChainQuery) | Type-only | [Behavior](reference.md#reusable-prepared-dags) |
+| [DagWeightedWorkChainResult](#symbol-DagWeightedWorkChainResult) | Type-only | [Behavior](reference.md#reusable-prepared-dags) |
 | [DagWorkAwaitingSettlement](#symbol-DagWorkAwaitingSettlement) | Type-only | [Behavior](reference.md#dag-summary-schema) |
 | [DagWorkSettlementTicket](#symbol-DagWorkSettlementTicket) | Type-only | [Behavior](reference.md#ticket-coordination) |
 | [DagWorkSettlementToken](#symbol-DagWorkSettlementToken) | Type-only | [Behavior](reference.md#dag-summary-schema) |
@@ -474,9 +479,10 @@ runUntilWorkBoundary(): Promise<DagExternalWorkRunBoundary<VertexId>>;
 | Member | Type |
 | --- | --- |
 | `acceptCompletedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
+| `acceptWorkAbandoned` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
-| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
+| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
 | `failTraversal` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;, error: unknown) =&gt; DagSettlementReceipt</code> |
 | `getTraversalLifecycleStatus` | <code>() =&gt; TraversalRunnerStatus</code> |
 | `getTraversalStopReason` | <code>() =&gt; TraversalStopReason &#124; null</code> |
@@ -505,6 +511,7 @@ export type AsyncDagExternalWorkSessionOptions<VertexId> = DagExternalWorkSessio
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>undefined</code> |
 | `discoveryTiming` | <code>undefined</code> |
@@ -512,6 +519,7 @@ export type AsyncDagExternalWorkSessionOptions<VertexId> = DagExternalWorkSessio
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -596,6 +604,7 @@ export type AsyncDagTopologyDiscoveryInput<SourceVertexTypes extends VertexDataA
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>undefined</code> |
 | `dagDiscoverySource` | <code>AsyncDagDiscoverySource&lt;SourceVertexTypes, SourceVertexTypes, VertexId&gt;</code> |
 | `discoveryTiming` | <code>undefined</code> |
@@ -603,6 +612,7 @@ export type AsyncDagTopologyDiscoveryInput<SourceVertexTypes extends VertexDataA
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -628,6 +638,7 @@ constructor(input: Omit<AsyncDagTraversalBuilderOptions<SourceVertexTypes, Rewri
     } | {
         rootWorkToWorkPrerequisitePolicy?: never;
         undeclaredWorkToWorkPrerequisitePolicy?: never;
+        structuralPrerequisiteInheritance?: never;
         treeDiscoverySource: unknown extends VertexId ? AsyncTreeDiscoverySource<SourceVertexTypes, RewrittenVertexTypes> : never;
         dagDiscoverySource?: undefined;
     }));
@@ -669,6 +680,7 @@ export type AsyncDagTraversalBuilderOptions<SourceVertexTypes extends VertexData
 } | {
     rootWorkToWorkPrerequisitePolicy?: never;
     undeclaredWorkToWorkPrerequisitePolicy?: never;
+    structuralPrerequisiteInheritance?: never;
 });
 ```
 
@@ -677,6 +689,7 @@ export type AsyncDagTraversalBuilderOptions<SourceVertexTypes extends VertexData
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>AsyncDagDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes, VertexId&gt; &#124; undefined</code> |
 | `discoveryTiming` | <code>"incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor" &#124; undefined</code> |
@@ -684,6 +697,7 @@ export type AsyncDagTraversalBuilderOptions<SourceVertexTypes extends VertexData
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>boolean &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>AsyncChildHintsListTransformer&lt;SourceVertexTypes&gt; &#124; null &#124; undefined</code> |
 | `treeDiscoverySource` | <code>(unknown extends VertexId ? AsyncTreeDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes&gt; : never) &#124; undefined</code> |
 | `undeclaredWorkToWorkPrerequisitePolicy` | <code>"none" &#124; "waitForDiscoveringParentWork" &#124; undefined</code> |
@@ -707,6 +721,7 @@ export type AsyncDagTraversalBuilderOptionsPatch<SourceVertexTypes extends Verte
 } | {
     rootWorkToWorkPrerequisitePolicy?: never;
     undeclaredWorkToWorkPrerequisitePolicy?: never;
+    structuralPrerequisiteInheritance?: never;
     treeDiscoverySource?: (unknown extends VertexId ? AsyncTreeDiscoverySource<SourceVertexTypes, RewrittenVertexTypes> : never) | undefined;
     dagDiscoverySource?: undefined;
 });
@@ -717,6 +732,7 @@ export type AsyncDagTraversalBuilderOptionsPatch<SourceVertexTypes extends Verte
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>AsyncDagDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes, VertexId&gt; &#124; undefined</code> |
 | `discoveryTiming` | <code>"incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor" &#124; undefined</code> |
@@ -724,6 +740,7 @@ export type AsyncDagTraversalBuilderOptionsPatch<SourceVertexTypes extends Verte
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>boolean &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>AsyncChildHintsListTransformer&lt;SourceVertexTypes&gt; &#124; null &#124; undefined</code> |
 | `treeDiscoverySource` | <code>(unknown extends VertexId ? AsyncTreeDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes&gt; : never) &#124; undefined</code> |
 | `undeclaredWorkToWorkPrerequisitePolicy` | <code>"none" &#124; "waitForDiscoveringParentWork" &#124; undefined</code> |
@@ -760,7 +777,7 @@ isVisibleSourceRootVertex(vertexHandle: VertexHandle<SourceVertexTypes | Rewritt
 | --- | --- |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
-| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
+| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
 | `discoverValidateAndFreezeTopology` | <code>() =&gt; Promise&lt;AsyncDagTraversalRunner&lt;SourceVertexTypes, RewrittenVertexTypes, VertexId&gt;&gt;</code> |
 | `getLiveResolvedGraphView` | <code>() =&gt; LiveResolvedGraphView&lt;SourceVertexTypes &#124; RewrittenVertexTypes, VertexId&gt;</code> |
 | `getLiveResolvedTreeView` | <code>() =&gt; LiveResolvedTreeView&lt;SourceVertexTypes &#124; RewrittenVertexTypes&gt; &#124; null</code> |
@@ -1723,6 +1740,28 @@ export type DagDefinitionIssue<VertexId = unknown> = {
 
 </details>
 
+<a id="symbol-DagDefinitionPreparationOptions"></a>
+
+### DagDefinitionPreparationOptions
+
+Type-only; no runtime constructor/value. [Owning contract](reference.md#reusable-prepared-dags) · [Related example](https://github.com/dany-fedorov/configurable-tree-traversal/blob/main/examples/agent-api-foundations-example.ts)
+
+Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
+
+```ts
+export type DagDefinitionPreparationOptions = Pick<DagTopologyDiscoveryOptions, 'rootWorkToWorkPrerequisitePolicy' | 'structuralPrerequisiteInheritance'>;
+```
+
+<details>
+<summary>Resolved public members (including inherited/mapped fields)</summary>
+
+| Member | Type |
+| --- | --- |
+| `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
+
+</details>
+
 <a id="symbol-DagDiscoverySource"></a>
 
 ### DagDiscoverySource
@@ -1752,6 +1791,33 @@ tryGetVertexIdentityFromHint?: (hint: SourceVertexTypes['ChildHint']) => ChildHi
 
 </details>
 
+<a id="symbol-DagEffectiveMilestoneQueryResult"></a>
+
+### DagEffectiveMilestoneQueryResult
+
+Type-only; no runtime constructor/value. [Owning contract](reference.md#dag-dependency-queries-and-explanations) · [Related example](https://github.com/dany-fedorov/configurable-tree-traversal/blob/main/examples/dag-inspection-example.ts)
+
+Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
+
+```ts
+export type DagEffectiveMilestoneQueryResult<VertexId = unknown> = Readonly<{
+    reachedMilestones: readonly DagMilestone<VertexId>[];
+    effectiveMilestoneConstraints: readonly DagMilestoneConstraint<VertexId>[];
+    discoveryComplete: boolean;
+}>;
+```
+
+<details>
+<summary>Resolved public members (including inherited/mapped fields)</summary>
+
+| Member | Type |
+| --- | --- |
+| `discoveryComplete` | <code>boolean</code> |
+| `effectiveMilestoneConstraints` | <code>readonly DagMilestoneConstraint&lt;VertexId&gt;[]</code> |
+| `reachedMilestones` | <code>readonly DagMilestone&lt;VertexId&gt;[]</code> |
+
+</details>
+
 <a id="symbol-DagExternalWorkRunBoundary"></a>
 
 ### DagExternalWorkRunBoundary
@@ -1767,6 +1833,8 @@ export type DagExternalWorkRunBoundary<VertexId = unknown> = Readonly<{
 }> | Readonly<{
     kind: 'paused';
 }> | Readonly<{
+    kind: 'blockedByAbandonedWork';
+}> | Readonly<{
     kind: 'finished';
 }>;
 ```
@@ -1776,7 +1844,7 @@ export type DagExternalWorkRunBoundary<VertexId = unknown> = Readonly<{
 
 | Member | Type |
 | --- | --- |
-| `kind` | <code>"paused" &#124; "awaitingSettlement" &#124; "finished"</code> |
+| `kind` | <code>"paused" &#124; "awaitingSettlement" &#124; "blockedByAbandonedWork" &#124; "finished"</code> |
 
 </details>
 
@@ -1800,9 +1868,10 @@ runUntilWorkBoundary(): DagExternalWorkRunBoundary<VertexId>;
 | Member | Type |
 | --- | --- |
 | `acceptCompletedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
+| `acceptWorkAbandoned` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
-| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
+| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
 | `failTraversal` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;, error: unknown) =&gt; DagSettlementReceipt</code> |
 | `getTraversalLifecycleStatus` | <code>() =&gt; TraversalRunnerStatus</code> |
 | `getTraversalStopReason` | <code>() =&gt; TraversalStopReason &#124; null</code> |
@@ -1823,6 +1892,7 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 ```ts
 export interface DagExternalWorkSessionControl<VertexId = unknown> extends TraversalExecutionState<TreeOrDagExecutionSnapshot<DagVisitorPhase>> {
 acceptCompletedWork(ticket: DagWorkSettlementTicket<VertexId>): DagSettlementReceipt;
+acceptWorkAbandoned(ticket: DagWorkSettlementTicket<VertexId>): DagSettlementReceipt;
 failTraversal(ticket: DagWorkSettlementTicket<VertexId>, error: unknown): DagSettlementReceipt;
 captureMilestoneSnapshot(): DagMilestoneSnapshot<VertexId>;
 captureProgressSnapshot(): DagProgressSnapshot<VertexId>;
@@ -1836,9 +1906,10 @@ requestPauseAfterAdmittedCallbacksDrain(): boolean;
 | Member | Type |
 | --- | --- |
 | `acceptCompletedWork` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
+| `acceptWorkAbandoned` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;) =&gt; DagSettlementReceipt</code> |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
-| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
+| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
 | `failTraversal` | <code>(ticket: DagWorkSettlementTicket&lt;VertexId&gt;, error: unknown) =&gt; DagSettlementReceipt</code> |
 | `getTraversalLifecycleStatus` | <code>() =&gt; TraversalRunnerStatus</code> |
 | `getTraversalStopReason` | <code>() =&gt; TraversalStopReason &#124; null</code> |
@@ -1858,6 +1929,7 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 ```ts
 export type DagExternalWorkSessionOptions<VertexId> = OwnedOptions & {
     acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId>;
+    acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId>;
     visitors?: never;
     workCompletionPolicy?: never;
     retainDiscoveredGraphBeforeVisitorCommands?: never;
@@ -1869,12 +1941,14 @@ export type DagExternalWorkSessionOptions<VertexId> = OwnedOptions & {
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>undefined</code> |
 | `discoveryTiming` | <code>undefined</code> |
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -1974,7 +2048,10 @@ export type DagMilestoneBlocker<VertexId = unknown> = (DagMilestoneConstraint<Ve
 }) | {
     kind: 'workCompletionUncommitted';
     targetMilestone: WorkTarget<VertexId>;
-    workState: Exclude<DagWorkState, 'workCompletionCommitted'>;
+    workState: Exclude<DagWorkState, 'workCompletionCommitted' | 'workAbandoned'>;
+} | {
+    kind: 'prerequisiteAbandoned';
+    targetMilestone: WorkTarget<VertexId>;
 } | {
     kind: 'childDiscoveryNotClosed' | 'subgraphCompletionCommitPending';
     targetMilestone: CompletionTarget<VertexId>;
@@ -1986,7 +2063,7 @@ export type DagMilestoneBlocker<VertexId = unknown> = (DagMilestoneConstraint<Ve
 
 | Member | Type |
 | --- | --- |
-| `kind` | <code>"unmetMilestoneConstraint" &#124; "workCompletionUncommitted" &#124; "childDiscoveryNotClosed" &#124; "subgraphCompletionCommitPending"</code> |
+| `kind` | <code>"unmetMilestoneConstraint" &#124; "workCompletionUncommitted" &#124; "prerequisiteAbandoned" &#124; "childDiscoveryNotClosed" &#124; "subgraphCompletionCommitPending"</code> |
 
 </details>
 
@@ -2003,6 +2080,8 @@ export type DagMilestoneConstraint<VertexId = unknown> = {
     waitingMilestone: DagMilestone<VertexId>;
     prerequisiteMilestone: DagMilestone<VertexId>;
     reason: 'workDependency' | 'subgraphCompletionDependency' | 'ownWork' | 'structuralChild';
+    /** Ordered declarations contributing an effective W or C dependency. */
+    declaredByVertexIds?: readonly VertexId[];
 };
 ```
 
@@ -2011,9 +2090,35 @@ export type DagMilestoneConstraint<VertexId = unknown> = {
 
 | Member | Type |
 | --- | --- |
+| `declaredByVertexIds` | <code>readonly VertexId[] &#124; undefined</code> |
 | `prerequisiteMilestone` | <code>DagMilestone&lt;VertexId&gt;</code> |
 | `reason` | <code>"workDependency" &#124; "subgraphCompletionDependency" &#124; "ownWork" &#124; "structuralChild"</code> |
 | `waitingMilestone` | <code>DagMilestone&lt;VertexId&gt;</code> |
+
+</details>
+
+<a id="symbol-DagMilestoneCycleWitness"></a>
+
+### DagMilestoneCycleWitness
+
+Type-only; no runtime constructor/value. [Owning contract](reference.md#validation-results-and-failures) · [Related example](reference.md#narrow-invalid-issues)
+
+Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/core`, `configurable-tree-traversal/traversals/dag-traversal`.
+
+```ts
+export type DagMilestoneCycleWitness<VertexId = unknown> = {
+    milestones: DagMilestone<VertexId>[];
+    reasons: DagMilestoneConstraint<VertexId>['reason'][];
+};
+```
+
+<details>
+<summary>Resolved public members (including inherited/mapped fields)</summary>
+
+| Member | Type |
+| --- | --- |
+| `milestones` | <code>DagMilestone&lt;VertexId&gt;[]</code> |
+| `reasons` | <code>("workDependency" &#124; "subgraphCompletionDependency" &#124; "ownWork" &#124; "structuralChild")[]</code> |
 
 </details>
 
@@ -2119,8 +2224,11 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 ```ts
 export interface DagMilestoneSnapshot<VertexId = unknown> {
 explainMilestone(targetMilestone: DagMilestone<VertexId>): DagMilestoneExplanation<VertexId>;
+explainMilestones(targetMilestones: readonly DagMilestone<VertexId>[]): readonly DagMilestoneExplanation<VertexId>[];
 queryOriginalPrerequisiteMilestonesOf(targetMilestone: DagMilestone<VertexId>, options?: DagMilestoneQueryOptions): DagMilestoneQueryResult<VertexId>;
 queryOriginalDependentMilestonesOf(targetMilestone: DagMilestone<VertexId>, options?: DagMilestoneQueryOptions): DagMilestoneQueryResult<VertexId>;
+queryEffectivePrerequisiteMilestonesOf(targetMilestone: DagMilestone<VertexId>, options?: DagMilestoneQueryOptions): DagEffectiveMilestoneQueryResult<VertexId>;
+queryEffectiveDependentMilestonesOf(targetMilestone: DagMilestone<VertexId>, options?: DagMilestoneQueryOptions): DagEffectiveMilestoneQueryResult<VertexId>;
 }
 ```
 
@@ -2130,6 +2238,9 @@ queryOriginalDependentMilestonesOf(targetMilestone: DagMilestone<VertexId>, opti
 | Member | Type |
 | --- | --- |
 | `explainMilestone` | <code>(targetMilestone: DagMilestone&lt;VertexId&gt;) =&gt; DagMilestoneExplanation&lt;VertexId&gt;</code> |
+| `explainMilestones` | <code>(targetMilestones: readonly DagMilestone&lt;VertexId&gt;[]) =&gt; readonly DagMilestoneExplanation&lt;VertexId&gt;[]</code> |
+| `queryEffectiveDependentMilestonesOf` | <code>(targetMilestone: DagMilestone&lt;VertexId&gt;, options?: DagMilestoneQueryOptions &#124; undefined) =&gt; Readonly&lt;{ reachedMilestones: readonly DagMilestone&lt;VertexId&gt;[]; effectiveMilestoneConstraints: readonly DagMilestoneConstraint&lt;VertexId&gt;[]; discoveryComplete: boolean; }&gt;</code> |
+| `queryEffectivePrerequisiteMilestonesOf` | <code>(targetMilestone: DagMilestone&lt;VertexId&gt;, options?: DagMilestoneQueryOptions &#124; undefined) =&gt; Readonly&lt;{ reachedMilestones: readonly DagMilestone&lt;VertexId&gt;[]; effectiveMilestoneConstraints: readonly DagMilestoneConstraint&lt;VertexId&gt;[]; discoveryComplete: boolean; }&gt;</code> |
 | `queryOriginalDependentMilestonesOf` | <code>(targetMilestone: DagMilestone&lt;VertexId&gt;, options?: DagMilestoneQueryOptions &#124; undefined) =&gt; Readonly&lt;{ reachedMilestones: readonly DagMilestone&lt;VertexId&gt;[]; originalMilestoneConstraints: readonly DagMilestoneConstraint&lt;VertexId&gt;[]; discoveryComplete: boolean; }&gt;</code> |
 | `queryOriginalPrerequisiteMilestonesOf` | <code>(targetMilestone: DagMilestone&lt;VertexId&gt;, options?: DagMilestoneQueryOptions &#124; undefined) =&gt; Readonly&lt;{ reachedMilestones: readonly DagMilestone&lt;VertexId&gt;[]; originalMilestoneConstraints: readonly DagMilestoneConstraint&lt;VertexId&gt;[]; discoveryComplete: boolean; }&gt;</code> |
 
@@ -2237,6 +2348,7 @@ export type DagProgressSnapshot<VertexId = unknown> = Readonly<{
     workCompletionCommittedVertexIds: readonly VertexId[];
     subgraphCompletionCommittedVertexIds: readonly VertexId[];
     unmatchedCompletedWorkSeedVertexIds: readonly VertexId[];
+    unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[];
     invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics<VertexId> | null;
 }>;
 ```
@@ -2252,6 +2364,7 @@ export type DagProgressSnapshot<VertexId = unknown> = Readonly<{
 | `invalidDependencyTopologyDiagnostics` | <code>DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null</code> |
 | `progressByVertexId` | <code>ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;</code> |
 | `subgraphCompletionCommittedVertexIds` | <code>readonly VertexId[]</code> |
+| `unmatchedAbandonedWorkSeedVertexIds` | <code>readonly VertexId[]</code> |
 | `unmatchedCompletedWorkSeedVertexIds` | <code>readonly VertexId[]</code> |
 | `workAwaitingSettlement` | <code>readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]</code> |
 | `workCompletionCommittedVertexIds` | <code>readonly VertexId[]</code> |
@@ -2393,6 +2506,7 @@ export type DagSchedulingOptions = {
     discoveryTiming?: 'incrementalDuringTraversal' | 'completeBeforeAnyVisitor' | undefined;
     rootWorkToWorkPrerequisitePolicy?: 'honor' | 'ignore' | undefined;
     undeclaredWorkToWorkPrerequisitePolicy?: 'none' | 'waitForDiscoveringParentWork' | undefined;
+    structuralPrerequisiteInheritance?: 'unionWithStructuralAncestors' | undefined;
     sourceRootIsHiddenEntryHolder?: boolean | undefined;
 };
 ```
@@ -2405,6 +2519,7 @@ export type DagSchedulingOptions = {
 | `discoveryTiming` | <code>"incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor" &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `undeclaredWorkToWorkPrerequisitePolicy` | <code>"none" &#124; "waitForDiscoveringParentWork" &#124; undefined</code> |
 | `workCompletionPolicy` | <code>"afterWorkReadyVisitorChain" &#124; "requireExternalWorkSettlement" &#124; undefined</code> |
 
@@ -2424,6 +2539,10 @@ export type DagSettlementOutcome = {
     ok?: never;
     error?: never;
 } | {
+    kind: 'workAbandoned';
+    ok?: never;
+    error?: never;
+} | {
     kind: 'traversalFailed';
     error: unknown;
     ok?: never;
@@ -2436,7 +2555,7 @@ export type DagSettlementOutcome = {
 | Member | Type |
 | --- | --- |
 | `error` | <code>unknown</code> |
-| `kind` | <code>"workCompleted" &#124; "traversalFailed"</code> |
+| `kind` | <code>"workAbandoned" &#124; "workCompleted" &#124; "traversalFailed"</code> |
 | `ok` | <code>undefined</code> |
 
 </details>
@@ -2559,12 +2678,14 @@ export type DagTopologyDiscoveryInput<SourceVertexTypes extends VertexDataAndChi
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>undefined</code> |
 | `dagDiscoverySource` | <code>DagDiscoverySource&lt;SourceVertexTypes, SourceVertexTypes, VertexId&gt;</code> |
 | `discoveryTiming` | <code>undefined</code> |
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -2586,10 +2707,12 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 export type DagTopologyDiscoveryOptions = {
     sourceRootIsHiddenEntryHolder?: boolean;
     rootWorkToWorkPrerequisitePolicy?: 'honor' | 'ignore';
+    structuralPrerequisiteInheritance?: 'unionWithStructuralAncestors';
     undeclaredWorkToWorkPrerequisitePolicy?: 'none' | 'waitForDiscoveringParentWork';
     treeDiscoverySource?: never;
     visitors?: never;
     acceptedCompletedWorkVertexIds?: never;
+    acceptedAbandonedWorkVertexIds?: never;
     traversalRunnerInternalObjects?: never;
     workCompletionPolicy?: never;
     discoveryTiming?: never;
@@ -2603,11 +2726,13 @@ export type DagTopologyDiscoveryOptions = {
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>undefined</code> |
 | `discoveryTiming` | <code>undefined</code> |
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -2692,6 +2817,7 @@ export type DagTraversalBuilderOptions<SourceVertexTypes extends VertexDataAndCh
 } | {
     rootWorkToWorkPrerequisitePolicy?: never;
     undeclaredWorkToWorkPrerequisitePolicy?: never;
+    structuralPrerequisiteInheritance?: never;
 });
 ```
 
@@ -2700,12 +2826,14 @@ export type DagTraversalBuilderOptions<SourceVertexTypes extends VertexDataAndCh
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>DagDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes, VertexId&gt; &#124; undefined</code> |
 | `discoveryTiming` | <code>"incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor" &#124; undefined</code> |
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>boolean &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>ChildHintsListTransformer&lt;SourceVertexTypes&gt; &#124; null &#124; undefined</code> |
 | `treeDiscoverySource` | <code>(unknown extends VertexId ? TreeDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes&gt; : never) &#124; undefined</code> |
 | `undeclaredWorkToWorkPrerequisitePolicy` | <code>"none" &#124; "waitForDiscoveringParentWork" &#124; undefined</code> |
@@ -2729,6 +2857,7 @@ export type DagTraversalBuilderOptionsPatch<SourceVertexTypes extends VertexData
 } | {
     rootWorkToWorkPrerequisitePolicy?: never;
     undeclaredWorkToWorkPrerequisitePolicy?: never;
+    structuralPrerequisiteInheritance?: never;
     treeDiscoverySource?: (unknown extends VertexId ? TreeDiscoverySource<SourceVertexTypes, RewrittenVertexTypes> : never) | undefined;
     dagDiscoverySource?: undefined;
 });
@@ -2739,12 +2868,14 @@ export type DagTraversalBuilderOptionsPatch<SourceVertexTypes extends VertexData
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>DagDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes, VertexId&gt; &#124; undefined</code> |
 | `discoveryTiming` | <code>"incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor" &#124; undefined</code> |
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>boolean &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore" &#124; undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>boolean &#124; undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>ChildHintsListTransformer&lt;SourceVertexTypes&gt; &#124; null &#124; undefined</code> |
 | `treeDiscoverySource` | <code>(unknown extends VertexId ? TreeDiscoverySource&lt;SourceVertexTypes, RewrittenVertexTypes&gt; : never) &#124; undefined</code> |
 | `undeclaredWorkToWorkPrerequisitePolicy` | <code>"none" &#124; "waitForDiscoveringParentWork" &#124; undefined</code> |
@@ -2781,7 +2912,7 @@ isVisibleSourceRootVertex(vertexHandle: VertexHandle<SourceVertexTypes | Rewritt
 | --- | --- |
 | `captureExecutionSnapshot` | <code>() =&gt; TreeOrDagExecutionSnapshot&lt;DagVisitorPhase&gt;</code> |
 | `captureMilestoneSnapshot` | <code>() =&gt; DagMilestoneSnapshot&lt;VertexId&gt;</code> |
-| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
+| `captureProgressSnapshot` | <code>() =&gt; Readonly&lt;{ discovery: Readonly&lt;{ timing: "incrementalDuringTraversal" &#124; "completeBeforeAnyVisitor"; complete: boolean; }&gt;; counts: Readonly&lt;{ retainedLiveVertices: number; verticesWaitingForPrerequisiteMilestones: number; workVisitorReadyOrWorkCompletionDeferredVertices: number; workCompletionDeferredVertices: number; verticesWithAdmittedVisitorChains: number; workCompletionCommittedVertices: number; subgraphCompletionCommittedVertices: number; }&gt;; progressByVertexId: ReadonlyMap&lt;VertexId, Readonly&lt;{ vertexId: VertexId; workState: DagWorkState; subgraphCompletionCommitted: boolean; unmetPrerequisiteVertexIds: readonly VertexId[]; unmetWorkMilestoneVertexIds: readonly VertexId[]; unmetSubgraphCompletionMilestoneVertexIds: readonly VertexId[]; settlementToken?: symbol &#124; undefined; }&gt;&gt;; workVisitorReadyOrWorkCompletionDeferredVertexIds: readonly VertexId[]; workCompletionDeferredVertexIds: readonly VertexId[]; workAwaitingSettlement: readonly Readonly&lt;{ vertexId: VertexId; settlementToken: symbol; }&gt;[]; admittedVisitorChainVertexIds: readonly VertexId[]; workCompletionCommittedVertexIds: readonly VertexId[]; subgraphCompletionCommittedVertexIds: readonly VertexId[]; unmatchedCompletedWorkSeedVertexIds: readonly VertexId[]; unmatchedAbandonedWorkSeedVertexIds: readonly VertexId[]; invalidDependencyTopologyDiagnostics: DagTraversalStallDiagnostics&lt;VertexId&gt; &#124; null; }&gt;</code> |
 | `discoverValidateAndFreezeTopology` | <code>() =&gt; DagTraversalRunner&lt;SourceVertexTypes, RewrittenVertexTypes, VertexId&gt;</code> |
 | `getLiveResolvedGraphView` | <code>() =&gt; LiveResolvedGraphView&lt;SourceVertexTypes &#124; RewrittenVertexTypes, VertexId&gt;</code> |
 | `getLiveResolvedTreeView` | <code>() =&gt; LiveResolvedTreeView&lt;SourceVertexTypes &#124; RewrittenVertexTypes&gt; &#124; null</code> |
@@ -2814,7 +2945,10 @@ export type DagTraversalStallDiagnostics<VertexId = unknown> = {
     unresolvedPrerequisiteVertexIds: VertexId[];
     /** Strongly connected component membership, not ordered cycle witnesses. */
     milestoneCycleVertexIdComponents: VertexId[][];
+    /** One closed path per cyclic milestone component before vertex-ID deduplication. */
+    milestoneCycleWitnesses: DagMilestoneCycleWitness<VertexId>[];
     originalMilestoneConstraints: DagMilestoneConstraint<VertexId>[];
+    effectiveMilestoneConstraints: DagMilestoneConstraint<VertexId>[];
     nonCyclePrerequisiteBlockedVertexIds: VertexId[];
     incompleteVertexIdsWithoutUnmetPrerequisites: VertexId[];
 };
@@ -2826,8 +2960,10 @@ export type DagTraversalStallDiagnostics<VertexId = unknown> = {
 | Member | Type |
 | --- | --- |
 | `blockedVertexPrerequisiteReports` | <code>{ vertexId: VertexId; unmetPrerequisiteVertexIds: VertexId[]; }[]</code> |
+| `effectiveMilestoneConstraints` | <code>DagMilestoneConstraint&lt;VertexId&gt;[]</code> |
 | `incompleteVertexIdsWithoutUnmetPrerequisites` | <code>VertexId[]</code> |
 | `milestoneCycleVertexIdComponents` | <code>VertexId[][]</code> |
+| `milestoneCycleWitnesses` | <code>DagMilestoneCycleWitness&lt;VertexId&gt;[]</code> |
 | `nonCyclePrerequisiteBlockedVertexIds` | <code>VertexId[]</code> |
 | `originalMilestoneConstraints` | <code>DagMilestoneConstraint&lt;VertexId&gt;[]</code> |
 | `unresolvedPrerequisiteVertexIds` | <code>VertexId[]</code> |
@@ -2845,7 +2981,7 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/c
 ```ts
 export declare class DagTraversalStallError<VertexId = unknown> extends Error {
 readonly diagnostics: DagTraversalStallDiagnostics<VertexId>;
-constructor(diagnostics: Omit<DagTraversalStallDiagnostics<DiagnosticId<VertexId>>, 'originalMilestoneConstraints'> & Partial<Pick<DagTraversalStallDiagnostics<DiagnosticId<VertexId>>, 'originalMilestoneConstraints'>>);
+constructor(diagnostics: Omit<DagTraversalStallDiagnostics<DiagnosticId<VertexId>>, 'originalMilestoneConstraints' | 'effectiveMilestoneConstraints' | 'milestoneCycleWitnesses'> & Partial<Pick<DagTraversalStallDiagnostics<DiagnosticId<VertexId>>, 'originalMilestoneConstraints' | 'effectiveMilestoneConstraints' | 'milestoneCycleWitnesses'>>);
 }
 ```
 
@@ -2862,7 +2998,7 @@ constructor(diagnostics: Omit<DagTraversalStallDiagnostics<DiagnosticId<VertexId
 
 ### DagVertexDeclaration
 
-Type-only; no runtime constructor/value. [Owning contract](reference.md#materialized-dag-definitions) · [Related example](https://github.com/dany-fedorov/configurable-tree-traversal/blob/main/examples/dag-fragments-example.ts)
+Type-only; no runtime constructor/value. [Owning contract](reference.md#materialized-dag-definitions) · [Runnable example](https://github.com/dany-fedorov/configurable-tree-traversal/blob/main/examples/work-breakdown-tree-example.ts)
 
 Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
 
@@ -3028,6 +3164,58 @@ ON_SUBGRAPH_COMPLETION_READY = "ON_SUBGRAPH_COMPLETION_READY"
 
 </details>
 
+<a id="symbol-DagWeightedWorkChainQuery"></a>
+
+### DagWeightedWorkChainQuery
+
+Type-only; no runtime constructor/value. [Owning contract](reference.md#reusable-prepared-dags) · [Related example](https://github.com/dany-fedorov/configurable-tree-traversal/blob/main/examples/agent-api-foundations-example.ts)
+
+Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
+
+```ts
+export type DagWeightedWorkChainQuery<VertexId> = Readonly<{
+    /** Evaluated once per live vertex in declaration order. */
+    weightOf: (vertexId: VertexId) => number;
+    direction: 'prerequisites' | 'dependents';
+}>;
+```
+
+<details>
+<summary>Resolved public members (including inherited/mapped fields)</summary>
+
+| Member | Type |
+| --- | --- |
+| `direction` | <code>"prerequisites" &#124; "dependents"</code> |
+| `weightOf` | <code>(vertexId: VertexId) =&gt; number</code> |
+
+</details>
+
+<a id="symbol-DagWeightedWorkChainResult"></a>
+
+### DagWeightedWorkChainResult
+
+Type-only; no runtime constructor/value. [Owning contract](reference.md#reusable-prepared-dags) · [Related example](https://github.com/dany-fedorov/configurable-tree-traversal/blob/main/examples/agent-api-foundations-example.ts)
+
+Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
+
+```ts
+export type DagWeightedWorkChainResult<VertexId> = Readonly<{
+    totalWeightByVertexId: ReadonlyMap<VertexId, number>;
+    /** Returns a detached path that starts at W(vertexId), or null for a non-live ID. */
+    getChainFrom(vertexId: VertexId): readonly DagMilestone<VertexId>[] | null;
+}>;
+```
+
+<details>
+<summary>Resolved public members (including inherited/mapped fields)</summary>
+
+| Member | Type |
+| --- | --- |
+| `getChainFrom` | <code>(vertexId: VertexId) =&gt; readonly DagMilestone&lt;VertexId&gt;[] &#124; null</code> |
+| `totalWeightByVertexId` | <code>ReadonlyMap&lt;VertexId, number&gt;</code> |
+
+</details>
+
 <a id="symbol-DagWorkAwaitingSettlement"></a>
 
 ### DagWorkAwaitingSettlement
@@ -3095,7 +3283,7 @@ Type-only; no runtime constructor/value. [Owning contract](reference.md#dag-summ
 Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
 
 ```ts
-export type DagWorkState = 'waitingForPrerequisiteMilestones' | 'readyForWorkVisitorAdmission' | 'workVisitorChainAdmitted' | 'workCompletionDeferred' | 'workCompletionCommitted';
+export type DagWorkState = 'waitingForPrerequisiteMilestones' | 'readyForWorkVisitorAdmission' | 'workVisitorChainAdmitted' | 'workCompletionDeferred' | 'workAbandoned' | 'workCompletionCommitted';
 ```
 
 <a id="symbol-DepthFirstChildBoundaryVisitOptions"></a>
@@ -5546,7 +5734,7 @@ Type-only; no runtime constructor/value. [Owning contract](reference.md#pause-an
 Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/core`.
 
 ```ts
-export type TraversalStopReason = 'prepared' | 'paused' | 'awaitingSettlement' | 'finished' | 'failed';
+export type TraversalStopReason = 'prepared' | 'paused' | 'awaitingSettlement' | 'blockedByAbandonedWork' | 'finished' | 'failed';
 ```
 
 <a id="symbol-TraversalVisitorCommand"></a>
@@ -5984,7 +6172,7 @@ Type-only; no runtime constructor/value. [Owning contract](reference.md#reusable
 Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
 
 ```ts
-export type ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId> = Pick<AsyncDagTraversalBuilderOptionsPatch<VertexDataAndChildHintTypes<Data, VertexId>, VertexDataAndChildHintTypes<Data, VertexId>, VertexId>, 'visitors' | 'acceptedCompletedWorkVertexIds' | 'workCompletionPolicy' | 'retainDiscoveredGraphBeforeVisitorCommands' | 'maxConcurrentCallbackInvocations'> & OwnedOptions;
+export type ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId> = Pick<AsyncDagTraversalBuilderOptionsPatch<VertexDataAndChildHintTypes<Data, VertexId>, VertexDataAndChildHintTypes<Data, VertexId>, VertexId>, 'visitors' | 'acceptedCompletedWorkVertexIds' | 'acceptedAbandonedWorkVertexIds' | 'workCompletionPolicy' | 'retainDiscoveredGraphBeforeVisitorCommands' | 'maxConcurrentCallbackInvocations'> & OwnedOptions;
 ```
 
 <details>
@@ -5992,6 +6180,7 @@ export type ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId> = Pick<AsyncD
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>undefined</code> |
 | `discoveryTiming` | <code>undefined</code> |
@@ -5999,6 +6188,7 @@ export type ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId> = Pick<AsyncD
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>boolean &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -6048,7 +6238,7 @@ Type-only; no runtime constructor/value. [Owning contract](reference.md#reusable
 Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
 
 ```ts
-export type ValidatedDagTopologyRunnerOptions<Data, VertexId> = Pick<DagTraversalBuilderOptionsPatch<VertexDataAndChildHintTypes<Data, VertexId>, VertexDataAndChildHintTypes<Data, VertexId>, VertexId>, 'visitors' | 'acceptedCompletedWorkVertexIds' | 'workCompletionPolicy' | 'retainDiscoveredGraphBeforeVisitorCommands'> & OwnedOptions;
+export type ValidatedDagTopologyRunnerOptions<Data, VertexId> = Pick<DagTraversalBuilderOptionsPatch<VertexDataAndChildHintTypes<Data, VertexId>, VertexDataAndChildHintTypes<Data, VertexId>, VertexId>, 'visitors' | 'acceptedCompletedWorkVertexIds' | 'acceptedAbandonedWorkVertexIds' | 'workCompletionPolicy' | 'retainDiscoveredGraphBeforeVisitorCommands'> & OwnedOptions;
 ```
 
 <details>
@@ -6056,12 +6246,14 @@ export type ValidatedDagTopologyRunnerOptions<Data, VertexId> = Pick<DagTraversa
 
 | Member | Type |
 | --- | --- |
+| `acceptedAbandonedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `acceptedCompletedWorkVertexIds` | <code>ReadonlySet&lt;VertexId&gt; &#124; undefined</code> |
 | `dagDiscoverySource` | <code>undefined</code> |
 | `discoveryTiming` | <code>undefined</code> |
 | `retainDiscoveredGraphBeforeVisitorCommands` | <code>boolean &#124; undefined</code> |
 | `rootWorkToWorkPrerequisitePolicy` | <code>undefined</code> |
 | `sourceRootIsHiddenEntryHolder` | <code>undefined</code> |
+| `structuralPrerequisiteInheritance` | <code>undefined</code> |
 | `transformChildHintsBeforeResolution` | <code>undefined</code> |
 | `traversalRunnerInternalObjects` | <code>undefined</code> |
 | `treeDiscoverySource` | <code>undefined</code> |
@@ -6083,6 +6275,9 @@ Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/t
 export interface ValidatedReusableDagTopology<Data, VertexId = unknown> {
 readonly liveVertexSummaries: readonly ValidatedDagTopologyLiveVertexSummary<Data, VertexId>[];
 readonly definition: DagDefinition<Data, VertexId>;
+readonly rootWorkToWorkPrerequisitePolicy: 'honor' | 'ignore';
+readonly structuralPrerequisiteInheritance: 'unionWithStructuralAncestors' | undefined;
+queryLongestWeightedWorkChains(options: DagWeightedWorkChainQuery<VertexId>): DagWeightedWorkChainResult<VertexId>;
 createIndependentRunnerFromValidatedTopology(options?: ValidatedDagTopologyRunnerOptions<Data, VertexId>): DagTraversalRunner<VertexDataAndChildHintTypes<Data, VertexId>, VertexDataAndChildHintTypes<Data, VertexId>, VertexId>;
 createIndependentAsyncRunnerFromValidatedTopology(options?: ValidatedDagTopologyAsyncRunnerOptions<Data, VertexId>): Promise<AsyncDagTraversalRunner<VertexDataAndChildHintTypes<Data, VertexId>, VertexDataAndChildHintTypes<Data, VertexId>, VertexId>>;
 createExternalWorkSession(options?: DagExternalWorkSessionOptions<VertexId>): DagExternalWorkSession<VertexId>;
@@ -6101,6 +6296,9 @@ createAsyncExternalWorkSession(options?: AsyncDagExternalWorkSessionOptions<Vert
 | `createIndependentRunnerFromValidatedTopology` | <code>(options?: ValidatedDagTopologyRunnerOptions&lt;Data, VertexId&gt; &#124; undefined) =&gt; DagTraversalRunner&lt;VertexDataAndChildHintTypes&lt;Data, VertexId&gt;, VertexDataAndChildHintTypes&lt;Data, VertexId&gt;, VertexId&gt;</code> |
 | `definition` | <code>DagDefinition&lt;Data, VertexId&gt;</code> |
 | `liveVertexSummaries` | <code>readonly Readonly&lt;{ vertexId: VertexId; data: Data; liveStructuralChildVertexIds: readonly VertexId[]; workWaitsForWorkOf: readonly VertexId[]; workWaitsForSubgraphCompletionOf: readonly VertexId[]; }&gt;[]</code> |
+| `queryLongestWeightedWorkChains` | <code>(options: Readonly&lt;{ weightOf: (vertexId: VertexId) =&gt; number; direction: "prerequisites" &#124; "dependents"; }&gt;) =&gt; Readonly&lt;{ totalWeightByVertexId: ReadonlyMap&lt;VertexId, number&gt;; getChainFrom(vertexId: VertexId): readonly DagMilestone&lt;VertexId&gt;[] &#124; null; }&gt;</code> |
+| `rootWorkToWorkPrerequisitePolicy` | <code>"honor" &#124; "ignore"</code> |
+| `structuralPrerequisiteInheritance` | <code>"unionWithStructuralAncestors" &#124; undefined</code> |
 
 </details>
 
@@ -6752,7 +6950,7 @@ Runtime value and public type surface. [Owning contract](reference.md#api-compat
 
 Supported imports: `configurable-tree-traversal`.
 
-Namespace for `configurable-tree-traversal/core`: [AsyncChildHintsListTransformer](#symbol-AsyncChildHintsListTransformer), [AsyncDagDiscoverySource](#symbol-AsyncDagDiscoverySource), [AsyncTraversalExecution](#symbol-AsyncTraversalExecution), [AsyncTreeDiscoverySource](#symbol-AsyncTreeDiscoverySource), [AsyncTreeVertexPhaseVisitorCallback](#symbol-AsyncTreeVertexPhaseVisitorCallback), [ChildDiscoveryContext](#symbol-ChildDiscoveryContext), [ChildDiscoverySlot](#symbol-ChildDiscoverySlot), [ChildHintVertexIdentity](#symbol-ChildHintVertexIdentity), [ChildHintsListTransformer](#symbol-ChildHintsListTransformer), [DagChildResolutionContext](#symbol-DagChildResolutionContext), [DagDiscoverySource](#symbol-DagDiscoverySource), [DagMilestone](#symbol-DagMilestone), [DagMilestoneConstraint](#symbol-DagMilestoneConstraint), [DagPrerequisiteLookupMissing](#symbol-DagPrerequisiteLookupMissing), [DagPrerequisiteLookupResult](#symbol-DagPrerequisiteLookupResult), [DagSourceVertexResolution](#symbol-DagSourceVertexResolution), [DagStructuralDiscoveryCycleError](#symbol-DagStructuralDiscoveryCycleError), [DagTraversalStallDiagnostics](#symbol-DagTraversalStallDiagnostics), [DagTraversalStallError](#symbol-DagTraversalStallError), [LivePreCommandDiscoveredGraphView](#symbol-LivePreCommandDiscoveredGraphView), [LiveResolvedGraphView](#symbol-LiveResolvedGraphView), [LiveResolvedTreeView](#symbol-LiveResolvedTreeView), [MaybePromise](#symbol-MaybePromise), [MutableResolvedTreeStore](#symbol-MutableResolvedTreeStore), [MutableTreeChildDiscoveryContext](#symbol-MutableTreeChildDiscoveryContext), [MutableTreeVertexRecordMap](#symbol-MutableTreeVertexRecordMap), [MutableTreeVertexTopologyRecord](#symbol-MutableTreeVertexTopologyRecord), [MutableValueReference](#symbol-MutableValueReference), [OmittedDagSourceVertex](#symbol-OmittedDagSourceVertex), [OmittedTreeSourceVertex](#symbol-OmittedTreeSourceVertex), [ResolvedDagSourceVertex](#symbol-ResolvedDagSourceVertex), [ResolvedGraphVertexSnapshot](#symbol-ResolvedGraphVertexSnapshot), [ResolvedTreeSourceVertex](#symbol-ResolvedTreeSourceVertex), [StoredTreeReferenceVertexTypes](#symbol-StoredTreeReferenceVertexTypes), [StructuralAncestorPathOptions](#symbol-StructuralAncestorPathOptions), [StructuralChildEdge](#symbol-StructuralChildEdge), [SyncTraversalExecution](#symbol-SyncTraversalExecution), [TraversalEventKindForVisitorPhase](#symbol-TraversalEventKindForVisitorPhase), [TraversalEventNarrowedToSelectedKinds](#symbol-TraversalEventNarrowedToSelectedKinds), [TraversalExecutionSelectionPatch](#symbol-TraversalExecutionSelectionPatch), [TraversalExecutionSelections](#symbol-TraversalExecutionSelections), [TraversalExecutionSnapshot](#symbol-TraversalExecutionSnapshot), [TraversalExecutionState](#symbol-TraversalExecutionState), [TraversalRunnerStatus](#symbol-TraversalRunnerStatus), [TraversalStopReason](#symbol-TraversalStopReason), [TraversalVisitorCommand](#symbol-TraversalVisitorCommand), [TraversalVisitorCommandArguments](#symbol-TraversalVisitorCommandArguments), [TraversalVisitorCommandName](#symbol-TraversalVisitorCommandName), [TreeChildResolverContext](#symbol-TreeChildResolverContext), [TreeDiscoverySource](#symbol-TreeDiscoverySource), [TreeOrDagCallbackOperation](#symbol-TreeOrDagCallbackOperation), [TreeOrDagExecutionSnapshot](#symbol-TreeOrDagExecutionSnapshot), [TreePhaseVisitorRegistrationRecord](#symbol-TreePhaseVisitorRegistrationRecord), [TreeSourceVertexResolution](#symbol-TreeSourceVertexResolution), [TreeTraversalEvent](#symbol-TreeTraversalEvent), [TreeVertexDiscoveryMetadata](#symbol-TreeVertexDiscoveryMetadata), [TreeVertexPhaseVisitorCallback](#symbol-TreeVertexPhaseVisitorCallback), [TreeVertexTopologyRecordInput](#symbol-TreeVertexTopologyRecordInput), [TreeVisitorContext](#symbol-TreeVisitorContext), [TreeVisitorVertexDataMutationToolsBinder](#symbol-TreeVisitorVertexDataMutationToolsBinder), [TreeVisitorVertexDataMutationToolsBinderFactory](#symbol-TreeVisitorVertexDataMutationToolsBinderFactory), [Vertex](#symbol-Vertex), [VertexContent](#symbol-VertexContent), [VertexContentInput](#symbol-VertexContentInput), [VertexContentOverridesForShallowClone](#symbol-VertexContentOverridesForShallowClone), [VertexDataAndChildHintTypes](#symbol-VertexDataAndChildHintTypes), [VertexDataMutationCommandBuilder](#symbol-VertexDataMutationCommandBuilder), [VertexDataMutationCommandTools](#symbol-VertexDataMutationCommandTools), [VertexDataReplacementOrDeletionCommand](#symbol-VertexDataReplacementOrDeletionCommand), [VertexDataReplacementOrDeletionRequest](#symbol-VertexDataReplacementOrDeletionRequest), [VertexHandle](#symbol-VertexHandle), [VertexId](#symbol-VertexId), [VertexView](#symbol-VertexView), [VertexVisitSchedulingStage](#symbol-VertexVisitSchedulingStage), [VisitorCallbackPhaseSelection](#symbol-VisitorCallbackPhaseSelection), [VisitorCommandCommitTiming](#symbol-VisitorCommandCommitTiming), [VisitorCommandsResult](#symbol-VisitorCommandsResult), [VisitorDefinitionsForPhase](#symbol-VisitorDefinitionsForPhase), [VisitorGroupDefinition](#symbol-VisitorGroupDefinition), [VisitorGroupMember](#symbol-VisitorGroupMember), [VisitorGroupMetadata](#symbol-VisitorGroupMetadata), [VisitorRegistrationDefinition](#symbol-VisitorRegistrationDefinition), [VisitorRegistrationMetadata](#symbol-VisitorRegistrationMetadata), [VisitorRegistrationOptions](#symbol-VisitorRegistrationOptions).
+Namespace for `configurable-tree-traversal/core`: [AsyncChildHintsListTransformer](#symbol-AsyncChildHintsListTransformer), [AsyncDagDiscoverySource](#symbol-AsyncDagDiscoverySource), [AsyncTraversalExecution](#symbol-AsyncTraversalExecution), [AsyncTreeDiscoverySource](#symbol-AsyncTreeDiscoverySource), [AsyncTreeVertexPhaseVisitorCallback](#symbol-AsyncTreeVertexPhaseVisitorCallback), [ChildDiscoveryContext](#symbol-ChildDiscoveryContext), [ChildDiscoverySlot](#symbol-ChildDiscoverySlot), [ChildHintVertexIdentity](#symbol-ChildHintVertexIdentity), [ChildHintsListTransformer](#symbol-ChildHintsListTransformer), [DagChildResolutionContext](#symbol-DagChildResolutionContext), [DagDiscoverySource](#symbol-DagDiscoverySource), [DagMilestone](#symbol-DagMilestone), [DagMilestoneConstraint](#symbol-DagMilestoneConstraint), [DagMilestoneCycleWitness](#symbol-DagMilestoneCycleWitness), [DagPrerequisiteLookupMissing](#symbol-DagPrerequisiteLookupMissing), [DagPrerequisiteLookupResult](#symbol-DagPrerequisiteLookupResult), [DagSourceVertexResolution](#symbol-DagSourceVertexResolution), [DagStructuralDiscoveryCycleError](#symbol-DagStructuralDiscoveryCycleError), [DagTraversalStallDiagnostics](#symbol-DagTraversalStallDiagnostics), [DagTraversalStallError](#symbol-DagTraversalStallError), [LivePreCommandDiscoveredGraphView](#symbol-LivePreCommandDiscoveredGraphView), [LiveResolvedGraphView](#symbol-LiveResolvedGraphView), [LiveResolvedTreeView](#symbol-LiveResolvedTreeView), [MaybePromise](#symbol-MaybePromise), [MutableResolvedTreeStore](#symbol-MutableResolvedTreeStore), [MutableTreeChildDiscoveryContext](#symbol-MutableTreeChildDiscoveryContext), [MutableTreeVertexRecordMap](#symbol-MutableTreeVertexRecordMap), [MutableTreeVertexTopologyRecord](#symbol-MutableTreeVertexTopologyRecord), [MutableValueReference](#symbol-MutableValueReference), [OmittedDagSourceVertex](#symbol-OmittedDagSourceVertex), [OmittedTreeSourceVertex](#symbol-OmittedTreeSourceVertex), [ResolvedDagSourceVertex](#symbol-ResolvedDagSourceVertex), [ResolvedGraphVertexSnapshot](#symbol-ResolvedGraphVertexSnapshot), [ResolvedTreeSourceVertex](#symbol-ResolvedTreeSourceVertex), [StoredTreeReferenceVertexTypes](#symbol-StoredTreeReferenceVertexTypes), [StructuralAncestorPathOptions](#symbol-StructuralAncestorPathOptions), [StructuralChildEdge](#symbol-StructuralChildEdge), [SyncTraversalExecution](#symbol-SyncTraversalExecution), [TraversalEventKindForVisitorPhase](#symbol-TraversalEventKindForVisitorPhase), [TraversalEventNarrowedToSelectedKinds](#symbol-TraversalEventNarrowedToSelectedKinds), [TraversalExecutionSelectionPatch](#symbol-TraversalExecutionSelectionPatch), [TraversalExecutionSelections](#symbol-TraversalExecutionSelections), [TraversalExecutionSnapshot](#symbol-TraversalExecutionSnapshot), [TraversalExecutionState](#symbol-TraversalExecutionState), [TraversalRunnerStatus](#symbol-TraversalRunnerStatus), [TraversalStopReason](#symbol-TraversalStopReason), [TraversalVisitorCommand](#symbol-TraversalVisitorCommand), [TraversalVisitorCommandArguments](#symbol-TraversalVisitorCommandArguments), [TraversalVisitorCommandName](#symbol-TraversalVisitorCommandName), [TreeChildResolverContext](#symbol-TreeChildResolverContext), [TreeDiscoverySource](#symbol-TreeDiscoverySource), [TreeOrDagCallbackOperation](#symbol-TreeOrDagCallbackOperation), [TreeOrDagExecutionSnapshot](#symbol-TreeOrDagExecutionSnapshot), [TreePhaseVisitorRegistrationRecord](#symbol-TreePhaseVisitorRegistrationRecord), [TreeSourceVertexResolution](#symbol-TreeSourceVertexResolution), [TreeTraversalEvent](#symbol-TreeTraversalEvent), [TreeVertexDiscoveryMetadata](#symbol-TreeVertexDiscoveryMetadata), [TreeVertexPhaseVisitorCallback](#symbol-TreeVertexPhaseVisitorCallback), [TreeVertexTopologyRecordInput](#symbol-TreeVertexTopologyRecordInput), [TreeVisitorContext](#symbol-TreeVisitorContext), [TreeVisitorVertexDataMutationToolsBinder](#symbol-TreeVisitorVertexDataMutationToolsBinder), [TreeVisitorVertexDataMutationToolsBinderFactory](#symbol-TreeVisitorVertexDataMutationToolsBinderFactory), [Vertex](#symbol-Vertex), [VertexContent](#symbol-VertexContent), [VertexContentInput](#symbol-VertexContentInput), [VertexContentOverridesForShallowClone](#symbol-VertexContentOverridesForShallowClone), [VertexDataAndChildHintTypes](#symbol-VertexDataAndChildHintTypes), [VertexDataMutationCommandBuilder](#symbol-VertexDataMutationCommandBuilder), [VertexDataMutationCommandTools](#symbol-VertexDataMutationCommandTools), [VertexDataReplacementOrDeletionCommand](#symbol-VertexDataReplacementOrDeletionCommand), [VertexDataReplacementOrDeletionRequest](#symbol-VertexDataReplacementOrDeletionRequest), [VertexHandle](#symbol-VertexHandle), [VertexId](#symbol-VertexId), [VertexView](#symbol-VertexView), [VertexVisitSchedulingStage](#symbol-VertexVisitSchedulingStage), [VisitorCallbackPhaseSelection](#symbol-VisitorCallbackPhaseSelection), [VisitorCommandCommitTiming](#symbol-VisitorCommandCommitTiming), [VisitorCommandsResult](#symbol-VisitorCommandsResult), [VisitorDefinitionsForPhase](#symbol-VisitorDefinitionsForPhase), [VisitorGroupDefinition](#symbol-VisitorGroupDefinition), [VisitorGroupMember](#symbol-VisitorGroupMember), [VisitorGroupMetadata](#symbol-VisitorGroupMetadata), [VisitorRegistrationDefinition](#symbol-VisitorRegistrationDefinition), [VisitorRegistrationMetadata](#symbol-VisitorRegistrationMetadata), [VisitorRegistrationOptions](#symbol-VisitorRegistrationOptions).
 
 <a id="symbol-createAndRunGraphWalkUntilSuspendedOrTerminal"></a>
 
@@ -6824,7 +7022,7 @@ Runtime value and public type surface. [Owning contract](reference.md#api-compat
 
 Supported imports: `configurable-tree-traversal`.
 
-Namespace for `configurable-tree-traversal/traversals/dag-traversal`: [AsyncDagExternalWorkSession](#symbol-AsyncDagExternalWorkSession), [AsyncDagExternalWorkSessionOptions](#symbol-AsyncDagExternalWorkSessionOptions), [AsyncDagTopologyDiscoveryInput](#symbol-AsyncDagTopologyDiscoveryInput), [AsyncDagTraversalBuilder](#symbol-AsyncDagTraversalBuilder), [AsyncDagTraversalBuilderOptions](#symbol-AsyncDagTraversalBuilderOptions), [AsyncDagTraversalBuilderOptionsPatch](#symbol-AsyncDagTraversalBuilderOptionsPatch), [AsyncDagTraversalRunner](#symbol-AsyncDagTraversalRunner), [AsyncDagVisitor](#symbol-AsyncDagVisitor), [DagCommittedMilestoneEvent](#symbol-DagCommittedMilestoneEvent), [DagCompositionOptions](#symbol-DagCompositionOptions), [DagDefinition](#symbol-DagDefinition), [DagDefinitionChangeAspect](#symbol-DagDefinitionChangeAspect), [DagDefinitionDiff](#symbol-DagDefinitionDiff), [DagDefinitionIssue](#symbol-DagDefinitionIssue), [DagExternalWorkRunBoundary](#symbol-DagExternalWorkRunBoundary), [DagExternalWorkSession](#symbol-DagExternalWorkSession), [DagExternalWorkSessionControl](#symbol-DagExternalWorkSessionControl), [DagExternalWorkSessionOptions](#symbol-DagExternalWorkSessionOptions), [DagFragment](#symbol-DagFragment), [DagFragmentValidationError](#symbol-DagFragmentValidationError), [DagMilestone](#symbol-DagMilestone), [DagMilestoneBlocker](#symbol-DagMilestoneBlocker), [DagMilestoneConstraint](#symbol-DagMilestoneConstraint), [DagMilestoneExplanation](#symbol-DagMilestoneExplanation), [DagMilestoneQueryOptions](#symbol-DagMilestoneQueryOptions), [DagMilestoneQueryResult](#symbol-DagMilestoneQueryResult), [DagMilestoneSnapshot](#symbol-DagMilestoneSnapshot), [DagMilestoneStatus](#symbol-DagMilestoneStatus), [DagProgressSnapshot](#symbol-DagProgressSnapshot), [DagRevisionOperation](#symbol-DagRevisionOperation), [DagRevisionResult](#symbol-DagRevisionResult), [DagSchedulingOptions](#symbol-DagSchedulingOptions), [DagSettlementOutcome](#symbol-DagSettlementOutcome), [DagSettlementReceipt](#symbol-DagSettlementReceipt), [DagStructuralDiscoveryCycleError](#symbol-DagStructuralDiscoveryCycleError), [DagStructuralDiscoverySlot](#symbol-DagStructuralDiscoverySlot), [DagTopologyDiscoveryInput](#symbol-DagTopologyDiscoveryInput), [DagTopologyDiscoveryOptions](#symbol-DagTopologyDiscoveryOptions), [DagTopologyValidationResult](#symbol-DagTopologyValidationResult), [DagTraversalBuilder](#symbol-DagTraversalBuilder), [DagTraversalBuilderOptions](#symbol-DagTraversalBuilderOptions), [DagTraversalBuilderOptionsPatch](#symbol-DagTraversalBuilderOptionsPatch), [DagTraversalRunner](#symbol-DagTraversalRunner), [DagTraversalStallDiagnostics](#symbol-DagTraversalStallDiagnostics), [DagTraversalStallError](#symbol-DagTraversalStallError), [DagVertexDeclaration](#symbol-DagVertexDeclaration), [DagVertexDeclarationChange](#symbol-DagVertexDeclarationChange), [DagVertexProgress](#symbol-DagVertexProgress), [DagVisitor](#symbol-DagVisitor), [DagVisitorContext](#symbol-DagVisitorContext), [DagVisitorPhase](#symbol-DagVisitorPhase), [DagWorkAwaitingSettlement](#symbol-DagWorkAwaitingSettlement), [DagWorkSettlementTicket](#symbol-DagWorkSettlementTicket), [DagWorkSettlementToken](#symbol-DagWorkSettlementToken), [DagWorkState](#symbol-DagWorkState), [ValidatedDagTopologyAsyncRunnerOptions](#symbol-ValidatedDagTopologyAsyncRunnerOptions), [ValidatedDagTopologyLiveVertexSummary](#symbol-ValidatedDagTopologyLiveVertexSummary), [ValidatedDagTopologyRunnerOptions](#symbol-ValidatedDagTopologyRunnerOptions), [ValidatedReusableDagTopology](#symbol-ValidatedReusableDagTopology), [applyDagDefinitionRevisionBatch](#symbol-applyDagDefinitionRevisionBatch), [bindAsyncDagExternalWorkSession](#symbol-bindAsyncDagExternalWorkSession), [bindDagExternalWorkSession](#symbol-bindDagExternalWorkSession), [captureDagMilestoneSnapshot](#symbol-captureDagMilestoneSnapshot), [composeAndValidateDagFragments](#symbol-composeAndValidateDagFragments), [copyAndNormalizeDagDefinition](#symbol-copyAndNormalizeDagDefinition), [createConditionalAsyncDagDataVisitor](#symbol-createConditionalAsyncDagDataVisitor), [createConditionalDagDataVisitor](#symbol-createConditionalDagDataVisitor), [diffDagDefinitionDeclarationsShallowly](#symbol-diffDagDefinitionDeclarationsShallowly), [discoverValidateAndCaptureDag](#symbol-discoverValidateAndCaptureDag), [discoverValidateAndCaptureDagAsync](#symbol-discoverValidateAndCaptureDagAsync), [hasExactlyOneResolvedStructuralLeaf](#symbol-hasExactlyOneResolvedStructuralLeaf), [mapDagFragmentIds](#symbol-mapDagFragmentIds), [traverseDag](#symbol-traverseDag), [traverseDagAsync](#symbol-traverseDagAsync), [validateAndCreateDagFragment](#symbol-validateAndCreateDagFragment), [validateAndPrepareDagDefinition](#symbol-validateAndPrepareDagDefinition).
+Namespace for `configurable-tree-traversal/traversals/dag-traversal`: [AsyncDagExternalWorkSession](#symbol-AsyncDagExternalWorkSession), [AsyncDagExternalWorkSessionOptions](#symbol-AsyncDagExternalWorkSessionOptions), [AsyncDagTopologyDiscoveryInput](#symbol-AsyncDagTopologyDiscoveryInput), [AsyncDagTraversalBuilder](#symbol-AsyncDagTraversalBuilder), [AsyncDagTraversalBuilderOptions](#symbol-AsyncDagTraversalBuilderOptions), [AsyncDagTraversalBuilderOptionsPatch](#symbol-AsyncDagTraversalBuilderOptionsPatch), [AsyncDagTraversalRunner](#symbol-AsyncDagTraversalRunner), [AsyncDagVisitor](#symbol-AsyncDagVisitor), [DagCommittedMilestoneEvent](#symbol-DagCommittedMilestoneEvent), [DagCompositionOptions](#symbol-DagCompositionOptions), [DagDefinition](#symbol-DagDefinition), [DagDefinitionChangeAspect](#symbol-DagDefinitionChangeAspect), [DagDefinitionDiff](#symbol-DagDefinitionDiff), [DagDefinitionIssue](#symbol-DagDefinitionIssue), [DagDefinitionPreparationOptions](#symbol-DagDefinitionPreparationOptions), [DagEffectiveMilestoneQueryResult](#symbol-DagEffectiveMilestoneQueryResult), [DagExternalWorkRunBoundary](#symbol-DagExternalWorkRunBoundary), [DagExternalWorkSession](#symbol-DagExternalWorkSession), [DagExternalWorkSessionControl](#symbol-DagExternalWorkSessionControl), [DagExternalWorkSessionOptions](#symbol-DagExternalWorkSessionOptions), [DagFragment](#symbol-DagFragment), [DagFragmentValidationError](#symbol-DagFragmentValidationError), [DagMilestone](#symbol-DagMilestone), [DagMilestoneBlocker](#symbol-DagMilestoneBlocker), [DagMilestoneConstraint](#symbol-DagMilestoneConstraint), [DagMilestoneCycleWitness](#symbol-DagMilestoneCycleWitness), [DagMilestoneExplanation](#symbol-DagMilestoneExplanation), [DagMilestoneQueryOptions](#symbol-DagMilestoneQueryOptions), [DagMilestoneQueryResult](#symbol-DagMilestoneQueryResult), [DagMilestoneSnapshot](#symbol-DagMilestoneSnapshot), [DagMilestoneStatus](#symbol-DagMilestoneStatus), [DagProgressSnapshot](#symbol-DagProgressSnapshot), [DagRevisionOperation](#symbol-DagRevisionOperation), [DagRevisionResult](#symbol-DagRevisionResult), [DagSchedulingOptions](#symbol-DagSchedulingOptions), [DagSettlementOutcome](#symbol-DagSettlementOutcome), [DagSettlementReceipt](#symbol-DagSettlementReceipt), [DagStructuralDiscoveryCycleError](#symbol-DagStructuralDiscoveryCycleError), [DagStructuralDiscoverySlot](#symbol-DagStructuralDiscoverySlot), [DagTopologyDiscoveryInput](#symbol-DagTopologyDiscoveryInput), [DagTopologyDiscoveryOptions](#symbol-DagTopologyDiscoveryOptions), [DagTopologyValidationResult](#symbol-DagTopologyValidationResult), [DagTraversalBuilder](#symbol-DagTraversalBuilder), [DagTraversalBuilderOptions](#symbol-DagTraversalBuilderOptions), [DagTraversalBuilderOptionsPatch](#symbol-DagTraversalBuilderOptionsPatch), [DagTraversalRunner](#symbol-DagTraversalRunner), [DagTraversalStallDiagnostics](#symbol-DagTraversalStallDiagnostics), [DagTraversalStallError](#symbol-DagTraversalStallError), [DagVertexDeclaration](#symbol-DagVertexDeclaration), [DagVertexDeclarationChange](#symbol-DagVertexDeclarationChange), [DagVertexProgress](#symbol-DagVertexProgress), [DagVisitor](#symbol-DagVisitor), [DagVisitorContext](#symbol-DagVisitorContext), [DagVisitorPhase](#symbol-DagVisitorPhase), [DagWeightedWorkChainQuery](#symbol-DagWeightedWorkChainQuery), [DagWeightedWorkChainResult](#symbol-DagWeightedWorkChainResult), [DagWorkAwaitingSettlement](#symbol-DagWorkAwaitingSettlement), [DagWorkSettlementTicket](#symbol-DagWorkSettlementTicket), [DagWorkSettlementToken](#symbol-DagWorkSettlementToken), [DagWorkState](#symbol-DagWorkState), [ValidatedDagTopologyAsyncRunnerOptions](#symbol-ValidatedDagTopologyAsyncRunnerOptions), [ValidatedDagTopologyLiveVertexSummary](#symbol-ValidatedDagTopologyLiveVertexSummary), [ValidatedDagTopologyRunnerOptions](#symbol-ValidatedDagTopologyRunnerOptions), [ValidatedReusableDagTopology](#symbol-ValidatedReusableDagTopology), [applyDagDefinitionRevisionBatch](#symbol-applyDagDefinitionRevisionBatch), [bindAsyncDagExternalWorkSession](#symbol-bindAsyncDagExternalWorkSession), [bindDagExternalWorkSession](#symbol-bindDagExternalWorkSession), [captureDagMilestoneSnapshot](#symbol-captureDagMilestoneSnapshot), [composeAndValidateDagFragments](#symbol-composeAndValidateDagFragments), [copyAndNormalizeDagDefinition](#symbol-copyAndNormalizeDagDefinition), [createConditionalAsyncDagDataVisitor](#symbol-createConditionalAsyncDagDataVisitor), [createConditionalDagDataVisitor](#symbol-createConditionalDagDataVisitor), [diffDagDefinitionDeclarationsShallowly](#symbol-diffDagDefinitionDeclarationsShallowly), [discoverValidateAndCaptureDag](#symbol-discoverValidateAndCaptureDag), [discoverValidateAndCaptureDagAsync](#symbol-discoverValidateAndCaptureDagAsync), [hasExactlyOneResolvedStructuralLeaf](#symbol-hasExactlyOneResolvedStructuralLeaf), [mapDagFragmentIds](#symbol-mapDagFragmentIds), [traverseDag](#symbol-traverseDag), [traverseDagAsync](#symbol-traverseDagAsync), [validateAndCreateDagFragment](#symbol-validateAndCreateDagFragment), [validateAndPrepareDagDefinition](#symbol-validateAndPrepareDagDefinition).
 
 <a id="symbol-depthFirstTreeTraversal"></a>
 
@@ -7147,6 +7345,6 @@ Runtime value and public type surface. [Owning contract](reference.md#materializ
 Supported imports: `configurable-tree-traversal`, `configurable-tree-traversal/traversals/dag-traversal`.
 
 ```ts
-export declare function validateAndPrepareDagDefinition<Data, VertexId = unknown>(input: DagDefinition<Data, VertexId>): DagTopologyValidationResult<Data, VertexId>;
+export declare function validateAndPrepareDagDefinition<Data, VertexId = unknown>(input: DagDefinition<Data, VertexId>, options?: DagDefinitionPreparationOptions): DagTopologyValidationResult<Data, VertexId>;
 ```
 

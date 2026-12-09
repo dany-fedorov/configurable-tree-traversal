@@ -15,7 +15,37 @@ export type DagMilestoneConstraint<VertexId = unknown> = {
     | 'subgraphCompletionDependency'
     | 'ownWork'
     | 'structuralChild';
+  /** Ordered declarations contributing an effective W or C dependency. */
+  declaredByVertexIds?: readonly VertexId[];
 };
+
+export function copyDagMilestoneConstraint<VertexId>(
+  edge: DagMilestoneConstraint<VertexId>,
+): DagMilestoneConstraint<VertexId> {
+  return {
+    waitingMilestone: { ...edge.waitingMilestone },
+    prerequisiteMilestone: { ...edge.prerequisiteMilestone },
+    reason: edge.reason,
+    ...(edge.declaredByVertexIds === undefined
+      ? {}
+      : { declaredByVertexIds: edge.declaredByVertexIds.slice() }),
+  };
+}
+
+/** A closed path in waiter-to-prerequisite order, with one reason per hop. */
+export type DagMilestoneCycleWitness<VertexId = unknown> = {
+  milestones: DagMilestone<VertexId>[];
+  reasons: DagMilestoneConstraint<VertexId>['reason'][];
+};
+
+export function copyDagMilestoneCycleWitnesses<VertexId>(
+  witnesses: readonly DagMilestoneCycleWitness<VertexId>[],
+): DagMilestoneCycleWitness<VertexId>[] {
+  return witnesses.map(({ milestones, reasons }) => ({
+    milestones: milestones.map((milestone) => ({ ...milestone })),
+    reasons: reasons.slice(),
+  }));
+}
 
 export type DagTraversalStallDiagnostics<VertexId = unknown> = {
   blockedVertexPrerequisiteReports: Array<{
@@ -25,7 +55,10 @@ export type DagTraversalStallDiagnostics<VertexId = unknown> = {
   unresolvedPrerequisiteVertexIds: VertexId[];
   /** Strongly connected component membership, not ordered cycle witnesses. */
   milestoneCycleVertexIdComponents: VertexId[][];
+  /** One closed path per cyclic milestone component before vertex-ID deduplication. */
+  milestoneCycleWitnesses: DagMilestoneCycleWitness<VertexId>[];
   originalMilestoneConstraints: DagMilestoneConstraint<VertexId>[];
+  effectiveMilestoneConstraints: DagMilestoneConstraint<VertexId>[];
   nonCyclePrerequisiteBlockedVertexIds: VertexId[];
   incompleteVertexIdsWithoutUnmetPrerequisites: VertexId[];
 };
@@ -41,12 +74,12 @@ export class DagTraversalStallError<VertexId = unknown> extends Error {
   constructor(
     diagnostics: Omit<
       DagTraversalStallDiagnostics<DiagnosticId<VertexId>>,
-      'originalMilestoneConstraints'
+      'originalMilestoneConstraints' | 'effectiveMilestoneConstraints' | 'milestoneCycleWitnesses'
     > &
       Partial<
         Pick<
           DagTraversalStallDiagnostics<DiagnosticId<VertexId>>,
-          'originalMilestoneConstraints'
+          'originalMilestoneConstraints' | 'effectiveMilestoneConstraints' | 'milestoneCycleWitnesses'
         >
       >,
   ) {
@@ -75,13 +108,17 @@ export class DagTraversalStallError<VertexId = unknown> extends Error {
         diagnostics.unresolvedPrerequisiteVertexIds.slice(),
       milestoneCycleVertexIdComponents:
         diagnostics.milestoneCycleVertexIdComponents.map((ids) => ids.slice()),
+      milestoneCycleWitnesses: copyDagMilestoneCycleWitnesses(
+        diagnostics.milestoneCycleWitnesses ?? [],
+      ),
       originalMilestoneConstraints: (
         diagnostics.originalMilestoneConstraints ?? []
-      ).map((edge) => ({
-        waitingMilestone: { ...edge.waitingMilestone },
-        prerequisiteMilestone: { ...edge.prerequisiteMilestone },
-        reason: edge.reason,
-      })),
+      ).map(copyDagMilestoneConstraint),
+      effectiveMilestoneConstraints: (
+        diagnostics.effectiveMilestoneConstraints ??
+        diagnostics.originalMilestoneConstraints ??
+        []
+      ).map(copyDagMilestoneConstraint),
       nonCyclePrerequisiteBlockedVertexIds:
         diagnostics.nonCyclePrerequisiteBlockedVertexIds.slice(),
       incompleteVertexIdsWithoutUnmetPrerequisites:

@@ -171,9 +171,15 @@ export class InternalAsyncDagTraversalRunner<
       input.acceptedCompletedWorkVertexIds === undefined
         ? undefined
         : new Set(input.acceptedCompletedWorkVertexIds);
+    const acceptedAbandonedWorkVertexIds =
+      input.acceptedAbandonedWorkVertexIds === undefined
+        ? undefined
+        : new Set(input.acceptedAbandonedWorkVertexIds);
     if (
       (acceptedCompletedWorkVertexIds !== undefined ||
+        acceptedAbandonedWorkVertexIds !== undefined ||
         input.discoveryTiming === 'completeBeforeAnyVisitor' ||
+        input.structuralPrerequisiteInheritance !== undefined ||
         input.sourceRootIsHiddenEntryHolder === true) &&
       (sourceMode !== 'graph' ||
         input.traversalRunnerInternalObjects.state !== null ||
@@ -272,7 +278,12 @@ export class InternalAsyncDagTraversalRunner<
       canPrepare:
         input.traversalRunnerInternalObjects.state === null &&
         input.traversalRunnerInternalObjects.resolvedGraphsContainer === null,
-      discoveryTiming: input.discoveryTiming ?? 'incrementalDuringTraversal',
+      discoveryTiming: input.structuralPrerequisiteInheritance === undefined
+        ? input.discoveryTiming ?? 'incrementalDuringTraversal'
+        : 'completeBeforeAnyVisitor',
+      ...(input.structuralPrerequisiteInheritance === undefined
+        ? {}
+        : { structuralPrerequisiteInheritance: input.structuralPrerequisiteInheritance }),
       workCompletionPolicy:
         this.icfg.workCompletionPolicy === undefined
           ? 'afterWorkReadyVisitorChain'
@@ -289,6 +300,9 @@ export class InternalAsyncDagTraversalRunner<
       ...(acceptedCompletedWorkVertexIds === undefined
         ? {}
         : { acceptedCompletedWorkVertexIds }),
+      ...(acceptedAbandonedWorkVertexIds === undefined
+        ? {}
+        : { acceptedAbandonedWorkVertexIds }),
       execution: 'async',
       sourceMode,
       container: this.resolvedGraphsContainer,
@@ -338,6 +352,10 @@ export class InternalAsyncDagTraversalRunner<
         this.terminalObservation === undefined
           ? this.kernel.inspectDagState()
           : this.terminalObservation.inspectDagState(),
+      inspectProgressByVertexId: () =>
+        this.terminalObservation === undefined
+          ? this.kernel.captureDagWorkProgressByVertexId()
+          : this.terminalObservation.inspectProgressByVertexId(),
       workCompletionPolicy: this.icfg.workCompletionPolicy,
       container: this
         .resolvedGraphsContainer as unknown as ResolvedGraphsContainer<VertexDataAndChildHintTypes>,

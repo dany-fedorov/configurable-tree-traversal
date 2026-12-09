@@ -347,6 +347,15 @@ for (const prepare of [
             milestoneCycleVertexIdComponents: [
               expect.arrayContaining(['a', 'b']),
             ],
+            milestoneCycleWitnesses: [
+              {
+                milestones: ['a', 'b', 'a'].map((vertexId) => ({
+                  vertexId,
+                  milestone: 'workCompletion',
+                })),
+                reasons: ['workDependency', 'workDependency'],
+              },
+            ],
           },
         },
       ],

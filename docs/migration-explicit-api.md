@@ -8,6 +8,12 @@
 
 The Previous columns below describe 0.12. Current names and examples describe 0.13. There are no compatibility aliases. Update imports, type arguments, own option keys, discriminant strings, and consumers together; an old own key can reject even when its value is undefined. Earlier migration guides preserve their historical release context and are not additional steps for this change.
 
+### Exhaustive DAG outcome handlers
+
+When adopting abandonment, handle `workAbandoned` in exhaustive switches over DAG settlement outcomes and work state. Add `blockedByAbandonedWork` to runner stop-reason and session-boundary switches, and `prerequisiteAbandoned` to milestone blocker switches. Narrow the session boundary to `awaitingSettlement` before reading its tickets.
+
+Manually constructed `DagTraversalStallDiagnostics` records now include `milestoneCycleWitnesses` and `effectiveMilestoneConstraints`. The `DagTraversalStallError` constructor supplies defaults when those fields are absent from its input.
+
 ### Updating an earlier explicit-API checkout
 
 These names also changed during development of 0.13. Apply the same replacements to async counterparts. Registration consistently uses `registerVisitorFor…`, `appendVisitorGroupFor…`, and `replaceVisitorDefinitionsFor…` across all eight builders; the suffix is `Phase` for tree/DAG and `ObservationKind` for walking.

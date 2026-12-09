@@ -1,3 +1,4 @@
+import { copyDagMilestoneConstraint } from '@core/errors/DagTraversalStallError';
 import type {
   DagMilestoneConstraint,
   DagMilestone,
@@ -30,11 +31,7 @@ export function makeMilestoneQuery<VertexId>(
     else adjacent.push(edge);
   };
   for (const edge of edges) {
-    const copy = {
-      waitingMilestone: { ...edge.waitingMilestone },
-      prerequisiteMilestone: { ...edge.prerequisiteMilestone },
-      reason: edge.reason,
-    };
+    const copy = copyDagMilestoneConstraint(edge);
     append(forward, copy.waitingMilestone, copy);
     append(reverse, copy.prerequisiteMilestone, copy);
   }
@@ -69,11 +66,7 @@ export function makeMilestoneQuery<VertexId>(
         .get(current.vertexId)
         ?.get(current.milestone) ?? []) {
         if (!includeEdge(edge)) continue;
-        result.push({
-          waitingMilestone: { ...edge.waitingMilestone },
-          prerequisiteMilestone: { ...edge.prerequisiteMilestone },
-          reason: edge.reason,
-        });
+        result.push(copyDagMilestoneConstraint(edge));
         visit(
           direction === 'prerequisites'
             ? edge.prerequisiteMilestone

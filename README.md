@@ -21,7 +21,7 @@ A coordinator can obtain ready work as local settlement tickets, join on a compo
 
 | Need                                | CTT contract                                             |
 | ----------------------------------- | -------------------------------------------------------- |
-| Dispatch ready tasks                | `runUntilWorkBoundary().workSettlementTickets`           |
+| Dispatch ready tasks                | `workSettlementTickets` at the `awaitingSettlement` boundary           |
 | Accept externally completed work    | `acceptCompletedWork(ticket)` after host acceptance      |
 | Join on all retained subtasks       | `workWaitsForSubgraphCompletionOf`                       |
 | Explain a blocker                   | `captureMilestoneSnapshot().explainMilestone(...)`       |
@@ -85,7 +85,9 @@ while (true) {
     console.log('finished');
     break;
   }
-  if (boundary.kind === 'paused') throw new Error('Unexpected pause');
+  if (boundary.kind !== 'awaitingSettlement') {
+    throw new Error(`Unexpected boundary: ${boundary.kind}`);
+  }
   console.log(
     `ready: ${boundary.workSettlementTickets
       .map((t) => t.vertexId)

@@ -30,6 +30,7 @@ export type DagExternalWorkRunBoundary<VertexId = unknown> =
       workSettlementTickets: readonly DagWorkSettlementTicket<VertexId>[];
     }>
   | Readonly<{ kind: 'paused' }>
+  | Readonly<{ kind: 'blockedByAbandonedWork' }>
   | Readonly<{ kind: 'finished' }>;
 
 export type DagSettlementReceipt =
@@ -39,6 +40,10 @@ export type DagSettlementReceipt =
 export interface DagExternalWorkSessionControl<VertexId = unknown>
   extends TraversalExecutionState<TreeOrDagExecutionSnapshot<DagVisitorPhase>> {
   acceptCompletedWork(
+    ticket: DagWorkSettlementTicket<VertexId>,
+  ): DagSettlementReceipt;
+  /** Settle this ticket while leaving the vertex’s W and C milestones unsatisfied. */
+  acceptWorkAbandoned(
     ticket: DagWorkSettlementTicket<VertexId>,
   ): DagSettlementReceipt;
   /** Fatal for the whole traversal; keep retryable work deferred instead. */
@@ -118,6 +123,8 @@ function makeCoordination<VertexId>(
   return {
     acceptCompletedWork: (ticket: DagWorkSettlementTicket<VertexId>) =>
       settleDeferredWork(ticket, { kind: 'workCompleted' }),
+    acceptWorkAbandoned: (ticket: DagWorkSettlementTicket<VertexId>) =>
+      settleDeferredWork(ticket, { kind: 'workAbandoned' }),
     failTraversal,
     getTraversalLifecycleStatus: () => runner.getTraversalLifecycleStatus(),
     getTraversalStopReason: () => runner.getTraversalStopReason(),
@@ -130,7 +137,8 @@ function makeCoordination<VertexId>(
     boundary: (): DagExternalWorkRunBoundary<VertexId> => {
       const reason = runner.getTraversalStopReason();
       if (reason === 'finished') return { kind: 'finished' };
-      if (reason === 'paused') return { kind: 'paused' };
+      if (reason === 'paused' || reason === 'blockedByAbandonedWork')
+        return { kind: reason };
       return {
         kind: 'awaitingSettlement',
         workSettlementTickets: runner

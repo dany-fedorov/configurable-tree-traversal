@@ -56,6 +56,7 @@ type AsyncDagTraversalOptions<
   VertexId = unknown,
 > = DagSchedulingOptions & {
   acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
+  acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
   transformChildHintsBeforeResolution: AsyncChildHintsListTransformer<SourceVertexTypes> | null;
   visitors: AsyncDagTraversalVisitors<
     SourceVertexTypes,
@@ -95,6 +96,7 @@ type AsyncDagTraversalOptionsInput<
   VertexId = unknown,
 > = DagSchedulingOptions & {
   acceptedCompletedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
+  acceptedAbandonedWorkVertexIds?: ReadonlySet<VertexId> | undefined;
   transformChildHintsBeforeResolution?:
     | AsyncChildHintsListTransformer<SourceVertexTypes>
     | null
@@ -133,6 +135,7 @@ export type AsyncDagTraversalBuilderOptions<
     | {
         rootWorkToWorkPrerequisitePolicy?: never;
         undeclaredWorkToWorkPrerequisitePolicy?: never;
+        structuralPrerequisiteInheritance?: never;
       }
   );
 
@@ -159,6 +162,7 @@ export type AsyncDagTraversalBuilderOptionsPatch<
     | {
         rootWorkToWorkPrerequisitePolicy?: never;
         undeclaredWorkToWorkPrerequisitePolicy?: never;
+        structuralPrerequisiteInheritance?: never;
         treeDiscoverySource?:
           | (unknown extends VertexId
               ? AsyncTreeDiscoverySource<
@@ -208,8 +212,9 @@ export function mergeAsyncDagTraversalInstanceConfigs<
   const capturedInput = captureDagConfigPatch(input, sources);
   assertTraversalFields(capturedInput, Object.values(DagVisitorPhase));
   assertDagWorkCompletion(capturedInput.workCompletionPolicy);
+  const mergedOptions = { ...base, ...definedOptions(capturedInput) };
   assertDagDependencyPolicies(
-    capturedInput,
+    mergedOptions,
     sources.dagDiscoverySource !== undefined ||
       base.dagDiscoverySource !== undefined,
     input,
@@ -219,8 +224,7 @@ export function mergeAsyncDagTraversalInstanceConfigs<
     ...definedOptions(capturedInput.visitors ?? {}),
   };
   const merged = {
-    ...base,
-    ...definedOptions(capturedInput),
+    ...mergedOptions,
     visitors: {
       [DagVisitorPhase.ON_WORK_READY]: normalizeVisitorDefinitions(
         visitors[DagVisitorPhase.ON_WORK_READY],
