@@ -625,6 +625,7 @@ try {
     'docs/migration-client-api.md',
     'docs/migration-api-distinctions.md',
     'docs/migration-explicit-api.md',
+    'docs/migration-dag-coordination.md',
     'docs/testing.md',
   ];
   const anchors = (markdown) => {
@@ -735,6 +736,7 @@ try {
     'docs/migration-client-api.md',
     'docs/migration-api-distinctions.md',
     'docs/migration-explicit-api.md',
+    'docs/migration-dag-coordination.md',
     'dist/index.js',
     'dist/index.d.ts',
     'dist/core/index.js',

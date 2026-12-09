@@ -10,15 +10,11 @@ The Previous columns below describe 0.12. Current names and examples describe 0.
 
 ### Exhaustive DAG outcome handlers
 
-When adopting abandonment, handle `workAbandoned` in exhaustive switches over DAG settlement outcomes and work state. Add `blockedByAbandonedWork` to runner stop-reason and session-boundary switches, and `prerequisiteAbandoned` to milestone blocker switches. Narrow the session boundary to `awaitingSettlement` before reading its tickets.
-
-Manually constructed `DagTraversalStallDiagnostics` records now include `milestoneCycleWitnesses` and `effectiveMilestoneConstraints`. The `DagTraversalStallError` constructor supplies defaults when those fields are absent from its input.
+For the current DAG outcomes, see the [0.13-to-0.14 migration](migration-dag-coordination.md#exhaustive-handlers-and-diagnostics).
 
 ### DAG coordination and revision updates
 
-Use `session.acceptAbandonedWork(ticket)` and `weightedChains.getChainFromOrNull(vertexId)` in place of the earlier checkout names `acceptWorkAbandoned` and `getChainFrom`. The path lookup returns `null` for an absent live vertex.
-
-Revisions retain the prepared topology’s `rootWorkToWorkPrerequisitePolicy`. When it is `'ignore'`, a root work prerequisite does not put its endpoint in the entry discovery closure. If a revision leaves a vertex reachable only through that ignored prerequisite, the revision returns `outsideEntryDiscoveryClosure`. Keep a structural entry or another effective dependency to retain that vertex.
+See [coordination and revisions in 0.14](migration-dag-coordination.md#coordination-and-revisions).
 
 ### Updating an earlier explicit-API checkout
 

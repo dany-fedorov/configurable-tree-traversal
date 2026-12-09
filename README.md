@@ -4,7 +4,7 @@
 
 CTT discovers graphs, schedules callbacks, and explains which prerequisites block work. Your host owns task meaning, agent dispatch, retries, claims, result acceptance, and durable storage.
 
-> **0.13 is a breaking release.** Public names have changed without compatibility aliases. See the [migration from 0.12](docs/migration-explicit-api.md).
+> **Upgrading from 0.13?** DAG outcome unions and diagnostics have new cases and fields. See the [0.14 migration guide](docs/migration-dag-coordination.md).
 
 ## Agent workflows
 
@@ -34,7 +34,7 @@ CTT keeps progress in memory. Tickets and settlement tokens are local capabiliti
 ## Install
 
 ```sh
-npm install configurable-tree-traversal@^0.13.0
+npm install configurable-tree-traversal@^0.14.0
 ```
 
 Requires Node **22.12.0+**; see [runtime and compiler checks](docs/testing.md). To run the repository examples from source:
@@ -155,7 +155,7 @@ The [reference](docs/reference.md#traverse-an-object) covers child-boundary and 
 - [Agent workflows](docs/agent-workflows.md): execution models, dispatch, recovery, and revisions.
 - [API reference](docs/reference.md): current behavior and exact ownership boundaries.
 - [Public symbol index](docs/api-index.md): supported names, signatures, and import paths.
-- [Explicit API migration](docs/migration-explicit-api.md): 0.12 to 0.13.
+- [DAG coordination migration](docs/migration-dag-coordination.md) covers upgrading from 0.13 to 0.14.
 - [Documentation map](docs/index.md): runnable examples and contributor guidance.
 - [Changelog](CHANGELOG.md): release history.
 

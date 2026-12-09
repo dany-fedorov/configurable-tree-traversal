@@ -402,8 +402,8 @@ test('the header promises an example only where one exists and names the package
     text,
     /unreleased|package version remains|checkout installation/,
   );
-  assert.match(text, /0\.12-to-0\.13 migration/);
-  assert.match(text, /migration-explicit-api\.md/);
+  assert.match(text, /0\.13-to-0\.14 migration/);
+  assert.match(text, /migration-dag-coordination\.md/);
 });
 
 test('a preferred program that never names the symbol is related, and a program naming it is promoted', () => {
